@@ -446,20 +446,38 @@ def api_simulate(req: SimulateRequest) -> dict[str, Any]:
             pm = planned_od["modes"]
             hub_arrs = store._compute_hub_arrival_hours(ph, pm)
             t_reach = 0.0
+            target_on_path = False
             for i_leg, leg_mode in enumerate(pm):
                 u_leg, v_leg = ph[i_leg], ph[i_leg + 1]
                 if t_type == "node" and u_leg == target_id:
                     t_reach = hub_arrs[i_leg]
+                    target_on_path = True
                     break
                 if t_type == "edge":
                     eu, ev, em = parse_edge_key(target_id)
                     if leg_mode == em and {u_leg, v_leg} == {eu, ev}:
                         t_reach = hub_arrs[i_leg]
+                        target_on_path = True
                         break
                 if t_type == "node" and v_leg == target_id:
                     t_reach = hub_arrs[i_leg + 1]
+                    target_on_path = True
                     break
             ready_h = max(0.0, float(req.startTimeH) - t_reach + 1.0)
+            # If target is on the custom route later than [startTimeH, startTimeH + durationH]
+            # (e.g. user left Start Time at 0h for a target reached at 80h), shift the
+            # disruption window to cover the arrival at that target so the injection hits.
+            if target_on_path and (ready_h + t_reach >= disruption.end_time_h or ready_h + t_reach < disruption.start_time_h):
+                disruption = Disruption(
+                    disruption_id=disruption.disruption_id,
+                    target_type=disruption.target_type,
+                    target_id=disruption.target_id,
+                    start_time_h=max(0.0, round(ready_h + t_reach - 1.0, 1)),
+                    duration_h=disruption.duration_h,
+                    capacity_multiplier=disruption.capacity_multiplier,
+                    mode=disruption.mode,
+                    cause=disruption.cause,
+                )
             custom_row = pd.DataFrame(
                 [
                     {
@@ -635,6 +653,8 @@ def api_simulate(req: SimulateRequest) -> dict[str, Any]:
                 "shipmentId": sel_id,
                 "planned": {
                     "path": planned_h,
+                    "modes": planned_m,
+                    "hubArrivalHours": store._compute_hub_arrival_hours(planned_h, planned_m),
                     "cost": base_cost,
                     "timeH": max(1, int(round(base_transit))),
                     "delayH": 0.0,

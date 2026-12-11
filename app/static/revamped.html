@@ -300,7 +300,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
       <!-- Target Selector -->
       <div class="flex flex-col gap-1">
-        <label for="target-select" class="font-label text-[11px] font-semibold text-on-surface-variant uppercase" data-design-text-token="label-sm">Selected Target</label>
+        <div class="flex items-center justify-between gap-2">
+          <label for="target-select" class="font-label text-[11px] font-semibold text-on-surface-variant uppercase" data-design-text-token="label-sm">Selected Target</label>
+          <span id="target-on-route-badge" class="font-mono text-[10px] font-semibold"></span>
+        </div>
         <select id="target-select" class="w-full px-3 py-1.5 rounded-md border border-outline bg-surface-card text-on-surface font-mono text-[12px] focus:border-primary focus:ring-0"></select>
       </div>
 
@@ -311,7 +314,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <label for="slider-start" class="font-label text-[12px] font-medium text-on-surface-variant">Start Time (h)</label>
             <span id="val-start" class="font-mono text-[12px] text-on-surface tabular-nums">0 h</span>
           </div>
-          <input id="slider-start" type="range" min="0" max="504" step="6" value="0" class="w-full cursor-pointer">
+          <input id="slider-start" type="range" min="0" max="504" step="1" value="0" class="w-full cursor-pointer">
         </div>
 
         <div class="flex flex-col gap-0.5">
@@ -779,19 +782,65 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         if (vl) vl.textContent = `${clamped} h`;
       }
 
+      function updateTargetOnRouteBadge() {
+        const badge = document.getElementById("target-on-route-badge");
+        if (!badge) return;
+        const pl = state.routes.planned;
+        const path = pl && Array.isArray(pl.path) ? pl.path : [];
+        if (!state.targetId || !path.length) {
+          badge.textContent = "";
+          badge.className = "font-mono text-[10px] font-semibold";
+          return;
+        }
+        if (state.targetType === "hub") {
+          const idx = path.indexOf(state.targetId);
+          if (idx > 0 && idx < path.length - 1) {
+            badge.textContent = "✓ On Route";
+            badge.className = "font-mono text-[10px] font-semibold text-origin-green";
+          } else if (idx === 0 || idx === path.length - 1) {
+            badge.textContent = "Start/End (pick mid-stop)";
+            badge.className = "font-mono text-[10px] font-semibold text-disruption-orange";
+          } else {
+            badge.textContent = "Off-Route";
+            badge.className = "font-mono text-[10px] font-semibold text-disruption-red";
+          }
+          return;
+        }
+        // Corridor check
+        const cor = getCorridor(state.targetId);
+        let onLeg = false;
+        if (cor) {
+          for (let i = 0; i < path.length - 1; i++) {
+            const u = path[i], v = path[i + 1];
+            const modeOk = !Array.isArray(pl.modes) || pl.modes[i] === cor.mode;
+            if (modeOk && ((u === cor.from && v === cor.to) || (u === cor.to && v === cor.from))) {
+              onLeg = true;
+              break;
+            }
+          }
+        }
+        if (onLeg) {
+          badge.textContent = "✓ On Route";
+          badge.className = "font-mono text-[10px] font-semibold text-origin-green";
+        } else {
+          badge.textContent = "Off-Route";
+          badge.className = "font-mono text-[10px] font-semibold text-disruption-red";
+        }
+      }
+
       function alignStartTimeToActiveRoute() {
         const baseReady = Number(state.selectedReadyTimeH) || 0;
-        const path = state.routes.planned && Array.isArray(state.routes.planned.path)
-          ? state.routes.planned.path
-          : [];
-        const arrH = state.routes.planned && Array.isArray(state.routes.planned.hubArrivalHours)
-          ? state.routes.planned.hubArrivalHours
-          : null;
+        const pl = state.routes.planned;
+        const path = pl && Array.isArray(pl.path) ? pl.path : [];
+        const modes = pl && Array.isArray(pl.modes) ? pl.modes : null;
+        const arrH = pl && Array.isArray(pl.hubArrivalHours) ? pl.hubArrivalHours : null;
+        updateTargetOnRouteBadge();
         if (!path.length || !state.targetId) {
           setStartTimeSlider(baseReady);
           return;
         }
-        // Walk planned path to find when the shipment reaches the selected disruption target
+        const targetCor = state.targetType === "corridor" ? getCorridor(state.targetId) : null;
+        // Walk planned path to find exact arrival hour at the disrupted hub or corridor leg
         let elapsed = 0;
         for (let i = 0; i < path.length; i++) {
           const atHubH = arrH && Number.isFinite(arrH[i]) ? arrH[i] : elapsed;
@@ -802,13 +851,18 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           if (i < path.length - 1) {
             const u = path[i];
             const v = path[i + 1];
-            const edgeMatch = state.corridors.find(
-              c => (c.from === u && c.to === v) || (c.from === v && c.to === u)
-            );
-            if (state.targetType === "corridor" && edgeMatch && edgeMatch.id === state.targetId) {
-              setStartTimeSlider(baseReady + atHubH);
-              return;
+            const legMode = modes ? modes[i] : null;
+            if (targetCor) {
+              const pairMatches = (targetCor.from === u && targetCor.to === v) || (targetCor.from === v && targetCor.to === u);
+              const modeMatches = !legMode || targetCor.mode === legMode;
+              if (pairMatches && modeMatches) {
+                setStartTimeSlider(baseReady + atHubH);
+                return;
+              }
             }
+            const edgeMatch = state.corridors.find(
+              c => ((c.from === u && c.to === v) || (c.from === v && c.to === u)) && (!legMode || c.mode === legMode)
+            );
             elapsed += edgeMatch ? (Number(edgeMatch.free_flow_time_h) || 6) : 6;
           }
         }
@@ -1019,7 +1073,27 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           state.timeH = 0;
           scrubber.value = 0;
           onTimeScrub(0);
-          if (state.targetId) alignStartTimeToActiveRoute();
+          // Clear stale disruption target if it does not lie on this newly picked OD route
+          if (state.targetId) {
+            const onNewHub = state.targetType === "hub" && sp.path.includes(state.targetId);
+            let onNewEdge = false;
+            if (state.targetType === "corridor") {
+              const cor = getCorridor(state.targetId);
+              if (cor) {
+                for (let i = 0; i < sp.path.length - 1; i++) {
+                  if ((sp.path[i] === cor.from && sp.path[i + 1] === cor.to) || (sp.path[i] === cor.to && sp.path[i + 1] === cor.from)) {
+                    onNewEdge = true;
+                    break;
+                  }
+                }
+              }
+            }
+            if (!onNewHub && !onNewEdge) {
+              state.targetId = null;
+              syncTargetUI();
+            }
+          }
+          alignStartTimeToActiveRoute();
           renderMapAll();
           renderBreakdown();
         }
@@ -1210,6 +1284,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         if (sr && sr.planned && sr.P0 && sr.P1 && sr.P2) {
           state.routes.planned = {
             path: sr.planned.path || (prevPlanned ? prevPlanned.path : []),
+            modes: sr.planned.modes || (prevPlanned ? prevPlanned.modes : null),
+            hubArrivalHours: sr.planned.hubArrivalHours || (prevPlanned ? prevPlanned.hubArrivalHours : null),
             cost: sr.planned.cost ?? (prevPlanned ? prevPlanned.cost : 0),
             timeH: sr.planned.timeH ?? (prevPlanned ? prevPlanned.timeH : 74),
             delayH: 0,
@@ -1454,8 +1530,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               const a = getHub(c.from);
               const b = getHub(c.to);
               if (a && b) {
-                L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: "#ff6b00", weight: 14, opacity: 0.32 }).addTo(leafletLayers.disruption);
-                L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: "#ff3b30", weight: 5, opacity: 0.95 }).addTo(leafletLayers.disruption);
+                L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: "#ff6b00", weight: 14, opacity: 0.32, interactive: false }).addTo(leafletLayers.disruption);
+                L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: "#ff3b30", weight: 5, opacity: 0.95, interactive: false }).addTo(leafletLayers.disruption);
               }
             }
           }
@@ -1557,15 +1633,38 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           const pts = getPathLatLngs(activeRoute.path);
           const split = splitPathByProgress(pts, frac);
           if (split.completed.length >= 2) {
-            L.polyline(split.completed, { color: "#1d1d1f", weight: 4.5, opacity: 1.0 }).addTo(leafletLayers.travel);
+            L.polyline(split.completed, { color: "#1d1d1f", weight: 4.5, opacity: 1.0, interactive: false }).addTo(leafletLayers.travel);
           }
           if (split.remaining.length >= 2) {
-            L.polyline(split.remaining, { color: "#16a34a", weight: 4.5, opacity: 1.0 }).addTo(leafletLayers.travel);
+            L.polyline(split.remaining, { color: "#16a34a", weight: 4.5, opacity: 1.0, interactive: false }).addTo(leafletLayers.travel);
           }
           if (split.marker) {
             L.circleMarker(split.marker, {
-              radius: 6, color: "#ffffff", weight: 2, fillColor: "#1d1d1f", fillOpacity: 1
+              radius: 6, color: "#ffffff", weight: 2, fillColor: "#1d1d1f", fillOpacity: 1, interactive: false
             }).addTo(leafletLayers.travel);
+          }
+          // Add invisible high-priority click/hover targets along the planned route legs
+          // so clicking ANY segment on the green route always selects that exact leg's corridor!
+          const pl = state.routes.planned;
+          if (pl && Array.isArray(pl.path) && pl.path.length >= 2) {
+            for (let i = 0; i < pl.path.length - 1; i++) {
+              const u = pl.path[i], v = pl.path[i + 1];
+              const m = Array.isArray(pl.modes) ? pl.modes[i] : null;
+              const cor = state.corridors.find(
+                c => ((c.from === u && c.to === v) || (c.from === v && c.to === u)) && (!m || c.mode === m)
+              ) || state.corridors.find(
+                c => (c.from === u && c.to === v) || (c.from === v && c.to === u)
+              );
+              const ha = getHub(u), hb = getHub(v);
+              if (cor && ha && hb) {
+                const routeHit = L.polyline([[ha.lat, ha.lon], [hb.lat, hb.lon]], {
+                  color: "#000000", weight: 16, opacity: 0
+                }).addTo(leafletLayers.travel);
+                routeHit.on("mouseover", (e) => onEdgeHover(cor.id, true, e));
+                routeHit.on("mouseout", () => onEdgeHover(cor.id, false));
+                routeHit.on("click", () => onEdgeClick(cor.id));
+              }
+            }
           }
         } else {
           const g = document.getElementById("svg-travel-layer");
@@ -1730,14 +1829,22 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         ];
 
         if (costWrap) {
+          const costs = routes.map(r => Number(r.cost) || 0);
+          const minCost = Math.min(...costs);
+          const maxCost = Math.max(...costs, 100);
+          const spread = maxCost - minCost;
+          const tight = spread > 0 && spread / maxCost < 0.15;
+          const floorCost = tight ? Math.max(0, minCost - spread * 0.6) : 0;
+          const ceilCost = tight ? maxCost + spread * 0.25 : maxCost;
+          const denom = Math.max(1, ceilCost - floorCost);
+
           const fmtUsdShort = (v) => {
             const n = Math.round(Number(v) || 0);
-            if (Math.abs(n) >= 1000000) return `$${(n / 1000000).toFixed(1)}M`;
-            if (Math.abs(n) >= 1000) return `$${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`;
+            if (Math.abs(n) >= 1000000) return `$${(n / 1000000).toFixed(2)}M`;
+            if (Math.abs(n) >= 1000) return `$${(n / 1000).toFixed(tight || Math.abs(n) < 10000 ? 1 : 0)}k`;
             return `$${n}`;
           };
-          const maxCost = Math.max(...routes.map(r => r.cost), 1000);
-          const W = 285, H = 128, padL = 38, padR = 10, padT = 16, padB = 24;
+          const W = 285, H = 128, padL = 42, padR = 10, padT = 16, padB = 24;
           const plotW = W - padL - padR;
           const plotH = H - padT - padB;
           const barW = 34;
@@ -1745,20 +1852,21 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
           const gridLines = [0, 0.5, 1].map(f => {
             const y = padT + plotH * (1 - f);
+            const val = floorCost + denom * f;
             return `
               <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#e5e5ea" stroke-width="1" />
-              <text x="${padL - 5}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="9" fill="#6e6e73">${fmtUsdShort(maxCost * f)}</text>
+              <text x="${padL - 5}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#6e6e73">${fmtUsdShort(val)}</text>
             `;
           }).join("");
 
           const bars = routes.map((r, i) => {
             const cx = padL + step * (i + 0.5);
             const x = cx - barW / 2;
-            const h = Math.max(4, (r.cost / maxCost) * plotH);
+            const h = Math.max(6, ((r.cost - floorCost) / denom) * plotH);
             const y = padT + plotH - h;
             return `
               <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" rx="5" fill="${r.color}" fill-opacity="0.88" />
-              <text x="${cx.toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600" fill="#1d1d1f">${fmtUsdShort(r.cost)}</text>
+              <text x="${cx.toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" font-weight="600" fill="#1d1d1f">${fmtUsdShort(r.cost)}</text>
               <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="600" fill="#48484a">${r.label}</text>
             `;
           }).join("");
