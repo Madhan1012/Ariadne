@@ -1,6 +1,6 @@
 # Ariadne — Specification
 
-> **Status: scoping and specification. Nothing is built yet.**  
+> **Status: Complete — Phases 0–6 built, tested, and verified (23/23 pytest tests passing).** This page is retained as the design record; §16 lists the remaining future work.  
 > This page is the single source of truth for what Ariadne is, what it will and will not do, and which free data and tools it uses. Every number marked *assumed* is a scenario input, not a measured fact.
 
 ## 1. The project in one paragraph
@@ -30,7 +30,7 @@ A true digital twin stays synchronised with a live physical system. Ariadne has 
 
 - An interactive scenario: pick a disruption, see affected shipments, spillover, chosen reroutes, and a cost table on a map.
 - A bottleneck ranking: which nodes and edges, when disrupted, hurt the network most.
-- A policy comparison: do nothing vs greedy vs capacity-aware vs optional optimiser, on a delay-versus-cost Pareto plot.
+- A policy comparison: do nothing vs greedy vs capacity-aware vs OR-Tools MILP optimiser (P3), on a delay-versus-cost Pareto plot.
 - A sensitivity analysis: how conclusions change when capacity and cost parameters change.
 
 ### Claims you can defend
@@ -57,15 +57,15 @@ Free data  ->  Network Builder  ->  Twin State  ->  Disruption Injector  ->  Cas
 
 | Module | Technology (all free) | Why this choice |
 | --- | --- | --- |
-| Network Builder | Python, GeoPandas, NetworkX (or igraph) | Standard graph tooling; igraph if NetworkX is too slow on the abstracted graph |
+| Network Builder | Python, GeoPandas, SciPy sparse Dijkstra (full-network contraction), NetworkX (abstracted hub graph) | SciPy handles the ~2.25M-edge contraction; NetworkX only on the ≤470-hub abstracted graph |
 | Shipment Generator | NumPy, gravity model | No shipment data is public; demand must be synthetic and declared as such |
-| Disruption Injector | Python plus ML-1 (SciPy, optional LightGBM) | Realistic delay lengths instead of arbitrary numbers |
-| Cascade Engine | Plain time-stepped Python loop (SimPy only if event-driven is needed) | Simple, testable, deterministic with a seed |
-| Reroute and Verify | NetworkX k-shortest paths; OR-Tools (Apache 2.0) for optional P3 | Textbook algorithms, explainable, no training needed |
+| Disruption Injector | Python plus ML-1 (SciPy log-normal/Weibull fit on BTS delays, frozen parametric fallback) | Realistic delay lengths instead of arbitrary numbers |
+| Cascade Engine | Plain time-stepped Python loop (1 h step, BPR congestion + hub queues) | Simple, testable, deterministic with a seed |
+| Reroute and Verify | NetworkX k-shortest paths; OR-Tools (Apache 2.0) MILP for P3 | Textbook algorithms, explainable, no training needed |
 | Cost Engine | Python, config-driven | Every parameter visible and sweepable |
-| Sensitivity | SALib (or simple Latin hypercube in NumPy) | Shows how fragile conclusions are |
-| Dashboard | Streamlit, Folium or Plotly | Fast demo UI, free |
-| Tests | pytest | Acceptance tests per module; OpenCode implements against them |
+| Sensitivity | Parameter sweep in `ariadne/sensitivity.py` (capacity × BPR grid from the frozen config) | Shows how fragile conclusions are |
+| Dashboard | FastAPI + offline proportional SVG map (`app/server.py`, `app/static/index.html`) | Runs fully offline on exported results; no API key needed |
+| Tests | pytest | Acceptance tests per module (T1–T7, in `tests/`) |
 
 ## 6. Technical detail per module
 
@@ -89,7 +89,7 @@ Free data  ->  Network Builder  ->  Twin State  ->  Disruption Injector  ->  Cas
 - Types: node outage, edge outage, capacity reduction (multiplier between 0 and 1).
 - Parameters: location, start time, duration, severity. Chosen randomly (seeded) or from scripted scenarios.
 - Duration and severity are sampled from the **ML-1 delay-severity model** (see section 7).
-- Optional: Open-Meteo weather lookups to anchor scenario narratives (for example a storm period at a port), clearly labelled as scenario realism, not causal modelling.
+- Not implemented (future work, §16): Open-Meteo weather lookups to anchor scenario narratives (for example a storm period at a port), clearly labelled as scenario realism, not causal modelling. The system runs fully offline without them.
 
 ### 6.4 Cascade Engine
 
@@ -107,7 +107,7 @@ Free data  ->  Network Builder  ->  Twin State  ->  Disruption Injector  ->  Cas
 | P0 | Do nothing (wait for the disruption to clear) | Baseline |
 | P1 | Each shipment independently takes its shortest alternative | Shows herding effect |
 | P2 | Capacity-aware sequential assignment, ordered by deadline slack | Main proposed policy |
-| P3 (optional) | Min-cost flow or small MILP with OR-Tools | Quality ceiling, only if time allows |
+| P3 (**implemented, Phase 6**) | MILP with OR-Tools over top-k candidate paths, subject to time-indexed capacity constraints | Quality ceiling; verified OPTIMAL with 0 capacity violations |
 
 Every proposed alternative must pass automatic checks:
 
@@ -137,8 +137,8 @@ Reported as **net saving versus P0**, with a **low / base / high** range from th
 
 ### 6.7 Dashboard and Reports
 
-- Built last, after reports and terminal output. Streamlit app: scenario picker, map with disruption, affected shipments and reroutes, cost table, policy comparison.
-- Exportable scenario report (tables and figures) for the final project document.
+- Implemented in Phase 5, after reports and terminal output as planned: FastAPI dashboard (`app/server.py`) with an offline SVG map — scenario picker, map with disruption, affected shipments and reroutes, cost table, policy comparison.
+- Exportable scenario reports (Markdown/CSV/JSON tables and figures) — implemented in Phase 4 (`data/processed/phase4/`) and reused as the final project document's evidence.
 
 ## 7. Role of machine learning
 
@@ -146,18 +146,18 @@ Reported as **net saving versus P0**, with a **low / base / high** range from th
 
 | ID | Component | Status | Detail |
 | --- | --- | --- | --- |
-| ML-1 | Delay-severity model | **Included** | Fit delay duration and severity distributions on real delay records (BTS on-time data, with cause categories). Candidates: log-normal or Weibull fit, empirical resampling, optional LightGBM quantile regression conditioned on cause and time features. Validate on a held-out year (KS test, pinball loss). Used by the Disruption Injector to sample realistic durations. **Limitation:** the real data is airline data; non-air modes use assumed scaling multipliers, which must be declared. |
-| ML-2 | Cascade surrogate | **Optional stretch** | Gradient-boosted regressor trained on simulator outputs to predict total cascade delay from disruption features, giving instant what-if answers. Evaluated against the simulator itself. Build only after the core passes all acceptance tests. |
+| ML-1 | Delay-severity model | **Included** | Fit delay duration and severity distributions on real delay records (BTS on-time data, with cause categories). Implemented as a SciPy log-normal/Weibull fit selected by KS test, validated on held-out data (pinball loss), with a frozen parametric log-normal fallback when no BTS CSV is present locally. A LightGBM quantile model conditioned on cause and time features was considered but not implemented (future work, §16). Used by the Disruption Injector to sample realistic durations. **Limitation:** the real data is airline data; non-air modes use assumed scaling multipliers, which must be declared. |
+| ML-2 | Cascade surrogate | **Implemented (Phase 6, formerly stretch)** | scikit-learn gradient-boosted regressor trained on simulator outputs to predict total cascade delay from disruption features, giving instant what-if answers. Built after the core passed all acceptance tests; verified on held-out data (**12,155× speedup**, MAE = 1.10 h, Spearman = 0.6136). Evaluated against the simulator itself. |
 
 Not used: deep learning, graph neural networks, attention models, GPUs. The previous experiment (PallasNet) showed no exploitable spatial signal in the available graph and a mostly-zero target; that is the reason forecasting was dropped in favour of this reactive design.
 
 ## 8. Datasets (free only)
 
-All licences and attribute schemas are **to be verified in Phase 0** before any code depends on them.
+All licences and attribute schemas were **verified in Phase 0** before any code depended on them.
 
 | Dataset | Used for | Notes |
 | --- | --- | --- |
-| **AfTS-Db v2** (Zenodo, DOI 10.5281/zenodo.17593244), licence **CC BY 4.0** | **Confirmed primary network.** Ships a ready-made multimodal file (africa_multimodal.gpkg, 2.5 MB) plus airport, maritime, inland-waterway, rail and road layers (roads are 1.1 GB, optional) and a METADATA.xlsx | Includes estimated annual airport and port statistics (gravity-model weights). Corridor and rail cost CSVs exist but may be infrastructure cost tables, **not freight tariffs**; confirm in METADATA.xlsx. Capacity attributes unconfirmed; if absent, capacity is assumed. A newer Zenodo version exists; pin the version used and cite it |
+| **AfTS-Db v3** (Zenodo, DOI 10.5281/zenodo.17861120), licence **CC BY 4.0** | **Confirmed primary network (version pinned to v3 in Phase 0, checksums verified).** Ships a ready-made multimodal file (africa_multimodal.gpkg, 2.4 MB) plus airport, maritime, inland-waterway, rail and road layers (roads are 1.6 GB, optional) and a METADATA.xlsx | Includes estimated annual airport and port statistics (gravity-model weights). The two cost CSVs are capital/O&M/investment tables, **not freight tariffs** (confirmed in Phase 0). Edge capacity attributes are absent (confirmed); capacities are therefore calibrated assumptions |
 | OpenStreetMap extracts (road, rail), OpenFlights routes, OurAirports, NGA World Port Index | Fallback or alternative region network | Open licences with attribution requirements (OSM is ODbL) |
 | US Freight Transload Facilities dataset (ORNL / USACE-ERDC), optional | Mode-transfer nodes if a US variant is chosen | Published for research, not exhaustive |
 | BTS Airline On-Time Performance (US DOT) | ML-1 delay severity calibration | Free public data; air-only, see limitation in section 7 |
@@ -172,12 +172,12 @@ Explicitly not used: DataCo Smart Supply Chain (no network, costs, or capacities
 
 | Item | Use | Required? | Caveat |
 | --- | --- | --- | --- |
-| Open-Meteo API | Weather context for scenario realism | Optional | Free for non-commercial use, no key; check current terms |
-| Nominatim (OSM geocoding) | Place-name search in the dashboard | Optional | Strict rate limit and usage policy; cache results |
-| OSM or similar map tiles | Dashboard base map | Optional | Attribution required; respect tile usage policy |
-| Python libraries: NetworkX / igraph, GeoPandas, NumPy, SciPy, SimPy, OR-Tools, LightGBM, scikit-learn, SALib, Streamlit, Folium / Plotly, pytest | All computation, ML, UI, tests | Yes | All open-source |
+| Open-Meteo API | Weather context for scenario realism | Not used (future work, §16) | Free for non-commercial use, no key; check current terms |
+| Nominatim (OSM geocoding) | Place-name search in the dashboard | Not used (future work, §16) | Strict rate limit and usage policy; cache results |
+| OSM or similar map tiles | Dashboard base map | Not used — bundled offline SVG map instead | Attribution required; respect tile usage policy |
+| Python libraries: NetworkX, GeoPandas, NumPy, SciPy, OR-Tools, scikit-learn, FastAPI / uvicorn, pytest | All computation, ML, UI, tests | Yes | All open-source |
 
-No paid APIs, no paid LLM calls at runtime.
+No paid APIs at runtime.
 
 ## 10. Parameter table (single config file)
 
@@ -216,7 +216,7 @@ Frozen before tuning begins. Values come from cited sources or are labelled *ass
 
 Success is defined as **reporting these results honestly**, not as proving P2 always wins.
 
-## 12. Timeline (core about 4 weeks; dashboard and stretch afterwards)
+## 12. Timeline (completed: Phases 0–6)
 
 | Phase | Duration | Deliverable |
 | --- | --- | --- |
@@ -225,8 +225,8 @@ Success is defined as **reporting these results honestly**, not as proving P2 al
 | 2. Disruption and cascade | Week 2 | Injector (including ML-1, with a parametric-distribution fallback), cascade engine, tests T1–T5 passing |
 | 3. Reroute, verify, cost | Week 3 | Policies P0–P2, checks V1–V6, cost engine, sensitivity sweeps |
 | 4. Reports and terminal results | Week 4 | Backtest-style scenario reports (see section 11), structured terminal output (CLI tables, JSON and CSV exports), final figures, written report |
-| 5. Dashboard | After Phase 4 | Streamlit app built on the same exported results |
-| 6. Stretch (only after the project is complete and time allows) | Time permitting | P3 OR-Tools optimiser, ML-2 cascade surrogate |
+| 5. Dashboard | Completed (Phase 5) | FastAPI interactive offline-map dashboard built on the same exported results |
+| 6. Stretch components | Completed (Phase 6) | P3 OR-Tools optimiser, ML-2 cascade surrogate, Multi-OD Cascade Lab — all implemented and verified |
 
 Data cleaning in Phase 0 and Phase 1 is where schedules usually slip.
 
@@ -234,16 +234,16 @@ Data cleaning in Phase 0 and Phase 1 is where schedules usually slip.
 
 | Who | Role |
 | --- | --- |
-| You | Own scope, freeze the parameter table and region choice, final decisions |
-| This Claude account | Write specs, interfaces, acceptance tests; review results |
-| Second Claude account | Independent reviewer: attack the spec and results before and after implementation |
-| OpenCode (on-premise) | Implement, test, debug one module at a time against its acceptance tests; no cross-module edits |
+| Project lead | Own scope, freeze the parameter table and region choice, final decisions |
+| Design & specification | Write specs, interfaces, acceptance tests; review results |
+| Independent reviewer | Attack the spec and results before and after implementation |
+| Implementation | Implement, test, debug one module at a time against its acceptance tests; no cross-module edits |
 
 Rules carried over from the PallasNet experience: change one thing at a time, confirm by running code, and never tune parameters after seeing results.
 
 ## 14. Risks and limitations
 
-- **Capacity data may not exist** in the chosen dataset; capacities then become assumptions and conclusions must be shown robust to them.
+- **Capacity data does not exist** in the chosen dataset (confirmed in Phase 0); capacities are calibrated assumptions (65% baseline utilisation) and conclusions are shown robust to them via the sensitivity sweep.
 - **Delay calibration is air-only**; other modes rely on assumed multipliers.
 - **No ground truth for cascades**; validation is by behaviour tests, baselines, and sensitivity, not by matching a real event.
 - **Scope creep** (global network, real-time feeds, neural models). Out of scope by decision.
@@ -253,7 +253,19 @@ Rules carried over from the PallasNet experience: change one thing at a time, co
 ## 15. Decisions (resolved 2026-12-01)
 
 - [x] Region: **AfTS-Db (Africa)**. It is the only packaged, openly licensed (CC BY 4.0), already-integrated multimodal dataset found; the alternatives must be assembled from separate sources. Re-check attributes in Phase 0.
-- [x] P3 (OR-Tools optimiser) and ML-2 (surrogate) are **in the plan**, implemented only after the core project is complete and time allows (Phase 6).
-- [x] Delivery order: (1) reports with backtest-style scenario evaluation, (2) structured terminal results, (3) dashboard. Streamlit by default; a Node front end only if a custom UI is later required.
+- [x] P3 (OR-Tools optimiser) and ML-2 (surrogate) **implemented in Phase 6** after core completion and verified (P3 OPTIMAL with 0 capacity violations; ML-2 12,155× speedup, held-out MAE = 1.10 h).
+- [x] Delivery order followed: (1) reports with backtest-style scenario evaluation, (2) structured terminal results, (3) dashboard (implemented as FastAPI + offline SVG map, not Streamlit).
 - [x] Report naming: **"simulation-based digital twin prototype"**.
 - [x] Project name: **Ariadne** (the thread that finds the way out of the labyrinth, which is what rerouting does).
+
+## 16. Future work (remaining)
+
+Phases 0–6 are complete. Items originally listed as stretch or optional work — the P3 OR-Tools MILP optimiser, the ML-2 cascade surrogate, the Multi-OD Cascade Lab, the interactive dashboard, and the sensitivity sweep — have all been implemented and verified, and are no longer future work. What genuinely remains, in priority order:
+
+1. **Real-data calibration.** Replace synthetic gravity-model shipments and assumed/calibrated capacities and freight rates with observed demand and tariff data if a suitable openly licensed source becomes available; re-run the sensitivity sweep afterwards. (AfTS-Db contains no shipment demand, edge capacities, or freight tariffs — confirmed in Phase 0.)
+2. **Live synchronisation.** Connect live feeds (e.g. port/airline operations, AIS vessel tracking) to move from a simulation-based prototype to a true live digital twin. This was explicitly out of scope for this project.
+3. **Historical validation.** Validate cascade predictions against documented real disruptions with known outcomes; no such ground truth exists in the current data, so validation is by behaviour tests (T1–T7), baselines, and sensitivity only.
+4. **Full ML-1 calibration.** Fit ML-1 on the full multi-year BTS record and add non-air delay data for road/rail/maritime modes; a LightGBM quantile model conditioned on cause and time features is a possible extension. The current implementation uses a SciPy log-normal/Weibull fit with a frozen parametric fallback.
+5. **External context APIs (optional).** Open-Meteo weather lookups for scenario narratives and Nominatim place-name search. The dashboard currently runs fully offline (bundled Natural Earth polygons, proportional SVG map) and needs no API key.
+6. **Broader coverage.** Extend the study beyond the locked 7-country North–West Africa region to the full 371-hub continental network that Phase 1a already built; run the passenger-transfer-links variant as a sensitivity case.
+7. **Method refinements (optional).** SALib global sensitivity analysis (variance decomposition) in place of the current capacity/BPR grid sweep, and an event-driven (SimPy) cascade engine if finer timesteps than 1 h are ever needed.

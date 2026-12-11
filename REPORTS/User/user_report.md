@@ -76,4 +76,3 @@ Ariadne is a **reactive, simulation-based digital twin prototype** of an African
 
 ## 5. Clean Report Layout
 - `REPORTS/User/user_report.html` & `REPORTS/User/user_report.md` — Human-readable progress, ML verification, and Professor/Viva guide.
-- `REPORTS/AGENT/INSTRUCTION.md` & `REPORTS/AGENT/session_log.md` — Operating rules and progress log.

@@ -178,7 +178,7 @@ The optional GitHub reference repository (`https://github.com/nismod/Africa-tran
 
 ---
 
-## Answers for Claude
+## Summary Answers
 
 | # | Question | Answer | Evidence / task |
 | ---: | --- | --- | --- |
@@ -217,4 +217,4 @@ Canonical outputs are in `REPORTS/Artifacts/AfTS-Db_v3_Phase0/results/`:
 - `roads_sample_summary.json`, `roads_sample_rows.csv`
 - `quality_flags.json`, `quality_flags.csv`
 
-Claude-facing and user-facing single-file summaries are in `REPORTS/Claude/` and `REPORTS/User/`.
+The single-file summary is in `REPORTS/User/`.

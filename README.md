@@ -1,326 +1,584 @@
-<aside>
-✅
+# Ariadne
 
-**Status: Complete (Phases 0–6 built, tested, and verified — 23/23 `pytest` tests passing).** All core modules (`ariadne/`), frozen configuration (`config/parameters.yaml`), backtest/bottleneck evaluation (`data/processed/phase4/`), interactive offline-map web dashboard (`app/server.py`, `app/static/index.html`), and stretch components (`P3` OR-Tools MILP, `ML-2` surrogate, Multi-OD Cascade Lab) are implemented and verified. Every number marked *assumed* is a scenario input, not a measured fact.
+![Python](https://img.shields.io/badge/Python-3.12-blue)
+![Tests](https://img.shields.io/badge/tests-23%20passing-brightgreen)
+![Status](https://img.shields.io/badge/status-Phases%200%E2%80%936%20complete-brightgreen)
+![Runtime](https://img.shields.io/badge/runtime-fully%20offline-lightgrey)
+![Data](https://img.shields.io/badge/data-AfTS--Db%20v3%2C%20CC%20BY%204.0-orange)
 
-</aside>
+**Ariadne is a reactive, simulation-based digital twin prototype for multimodal
+freight transport disruption.** When a port closes, a corridor is cut, or a hub
+loses capacity, Ariadne simulates how the disruption cascades through shared
+capacity to other shipments, reroutes the affected freight under several
+policies, verifies every alternative route automatically, and prices the
+consequences — all on an openly licensed African transport network, deterministically,
+on a single CPU, with no live data feed and no paid API.
 
-## Quick Start (Conda env: `ard`)
+> **Pipeline:** disruption reported → cascade simulation → rerouting →
+> route verification → itemized cost breakdown
+
+For the full technical treatment — every algorithm, equation, parameter, and
+file format — see **[WORKING.md](WORKING.md)**.
+
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Key features](#key-features)
+- [Headline results](#headline-results)
+- [Quick start](#quick-start)
+  - [Prerequisites](#prerequisites)
+  - [1. Install](#1-install)
+  - [2. Verify your installation](#2-verify-your-installation)
+  - [3. Launch the dashboard](#3-launch-the-dashboard)
+  - [4. Rebuild the datasets (optional)](#4-rebuild-the-datasets-optional)
+- [Usage](#usage)
+  - [Interactive dashboard](#interactive-dashboard)
+  - [Python API](#python-api)
+  - [Command-line pipeline](#command-line-pipeline)
+- [How Ariadne works](#how-ariadne-works)
+- [Project structure](#project-structure)
+- [Configuration](#configuration)
+- [Datasets and licenses](#datasets-and-licenses)
+- [Evaluation and testing](#evaluation-and-testing)
+- [Scope and limitations](#scope-and-limitations)
+- [Roadmap](#roadmap)
+- [Development](#development)
+- [Documentation map](#documentation-map)
+- [Attribution](#attribution)
+- [License](#license)
+
+---
+
+## Overview
+
+Multimodal freight networks fail in cascades. A closed seaport does not only
+delay the shipments planned through it — the traffic displaced onto alternative
+corridors congests them in turn, transfers queue at hubs, and deadlines slip
+far from the original disruption. Ariadne makes that process measurable.
+
+Given a disruption — a node outage, a corridor closure, or a partial capacity
+cut, with a start time, duration, and severity — Ariadne:
+
+1. **Simulates the cascade.** A time-stepped engine applies the Bureau of
+   Public Roads (BPR) congestion function to every corridor and models hub
+   transfer queues, so spillover delay emerges from shared capacity rather
+   than being assumed.
+2. **Reroutes affected shipments** under four policies, from "do nothing" to
+   a global mixed-integer optimiser, and exposes the *herding* failure mode in
+   which independent greedy rerouting makes congestion worse.
+3. **Verifies every proposed route** against six automatic checks (disruption
+   avoidance, connectivity, legal mode transfers, capacity, deadlines, cost
+   arithmetic). Shipments with no valid alternative are flagged, never
+   silently dropped.
+4. **Prices the outcome** with an itemized cost engine reported as a
+   low/base/high range, never a single point estimate.
+
+### What Ariadne is — and is not
+
+| Ariadne is | Ariadne is not |
+| --- | --- |
+| A simulation-based digital twin **prototype** with perturbable state and decision support | A live-synchronized digital twin (there is no live feed) |
+| A reactive decision-support tool: the disruption is *given*, then consequences are simulated | A forecasting or delay-prediction model |
+| A **relative** policy-comparison instrument (which rerouting policy copes best, and when) | A source of real freight prices or real historical replay — demand, capacities, and tariffs are synthetic or assumed, and are declared as such |
+| Deterministic: identical inputs and seed always produce identical outputs | A machine-learning product — ML is a small calibrated component (ML-1, ML-2), not the core |
+
+The core of Ariadne is graph algorithms and simulation. Removing the machine
+learning entirely would still leave a working system.
+
+---
+
+## Key features
+
+- **Real open network, abstracted to a hub graph.** Built on AfTS-Db v3
+  (CC BY 4.0): 371 continental hubs and 4,106 corridors across road, rail,
+  air, maritime, and inland waterway, contracted from the full ~2.25M-edge
+  road network with sparse Dijkstra. The locked study region — the
+  North–West Africa Corridor (DZA, EGY, LBY, MAR, NER, NGA, TUN) — contains
+  111 hubs and 1,217 corridors, 100% connected.
+- **Synthetic demand with honest provenance.** 1,000 gravity-model shipments
+  (seed `20261201`, reproducible), with capacities calibrated to 65% baseline
+  utilization because the source dataset contains no edge capacities.
+- **Cascade engine.** Hourly time steps over a 21-day horizon; BPR congestion
+  `t = t₀ · (1 + α·(flow/capacity)^β)`; hub transfer queues; per-shipment
+  delivered / held / infeasible conservation.
+- **Four rerouting policies.** P0 do-nothing baseline, P1 greedy (exposes
+  herding), P2 capacity-aware sequential assignment (the main proposed
+  policy), and P3 a global OR-Tools MILP optimiser that bounds how close P2
+  gets to optimal.
+- **Automatic verification (V1–V6)** of every reroute, including a mutation
+  test proving broken routes are caught.
+- **Itemized costs in USD**, low/base/high: linehaul, transfer handling,
+  delay holding, expedite premium, and SLA penalty — always netted against P0.
+- **Bottleneck ranking** of every hub and corridor under a 48-hour closure,
+  plus a controlled multi-origin/multi-destination cascade laboratory that
+  separates primary impact from secondary spillover.
+- **Calibrated ML components.** ML-1 fits log-normal/Weibull delay-severity
+  distributions on real BTS airline delays (KS-validated, with a frozen
+  parametric fallback); ML-2 is a gradient-boosted cascade surrogate that
+  answers what-if questions ~12,000× faster than the simulator.
+- **Interactive offline dashboard.** FastAPI backend with a bundled
+  proportional SVG map — no API keys, no tile servers, no network required.
+- **Fully tested.** 23 pytest tests covering behaviour guarantees T1–T7,
+  the API, the MILP optimiser, and the surrogate.
+
+---
+
+## Headline results
+
+Results from the frozen configuration (seed `20261201`), 34 scenarios
+(4 scripted + 30 seeded-random), identical inputs for every policy:
+
+| Policy | Mean late shipments | Mean delay (h) | Δ vs. P0 | Mean secondary overloads | Mean infeasible | Net saving vs. P0, base (USD) | Capacity violations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| P0 — Do nothing | 7.74 | 258.41 | — | 4.21 | 0.00 | 0 | — |
+| P1 — Greedy | 5.50 | 6.62 | −97.4% | 4.00 | 0.32 | 3,860 | — |
+| P2 — Capacity-aware | 5.56 | **5.56** | **−97.8%** | **3.91** | 0.44 | 1,127 | **0** |
+
+Three findings worth stating plainly:
+
+1. **Herding is real, and capacity-aware routing suppresses it.** Under tight
+   capacity (`0.7×`) on the 72-hour maritime-corridor closure, P1's independent
+   rerouting *increases* secondary overloaded edges from 16 to 22 (177.7 h of
+   delay), while P2 holds them to 18 and cuts delay a further 4.5× to 39.0 h.
+   When capacity is loose (`1.3×`), P1 and P2 converge identically — the regime
+   boundary is itself a result.
+2. **Delay and cost pull in opposite directions.** P2 achieves the lowest
+   delay and zero capacity violations, but on pure mean cost P1 is marginally
+   cheaper, because P2's strict capacity enforcement flags slightly more
+   shipments infeasible under saturation (0.44 vs. 0.32 mean), which carry
+   horizon SLA penalties. Both numbers are reported; neither is hidden.
+3. **The network's weak points are its seaports.** Under a 48-hour full
+   closure (P0 delay → P2 residual): Sfax 895.0 h → 30.3 h,
+   Tangier-Mediterranean 816.5 h → 79.6 h, Oran 656.7 h → 0.0 h.
+
+Phase 6 stretch results: the P3 MILP optimiser reaches `OPTIMAL` on every
+scenario with zero capacity violations (P2 sits within ~0–0.5% of optimal),
+and the ML-2 surrogate predicts cascade delay at 0.0116 ms per query versus
+140.5 ms for the simulator (**12,155× speedup**; held-out MAE 1.10 h,
+Spearman 0.61) — evaluated, honestly, against the simulator itself.
+
+---
+
+## Quick start
+
+### Prerequisites
+
+- **Python 3.12** (see `requirements.txt` for pinned version ranges)
+- A checkout of this repository, including the processed datasets under
+  `data/processed/` (already generated; rebuilding is optional)
+- CPU and RAM sufficient for the optional full-network rebuild in step 4
+  (the dashboard, tests, and scenario studies run comfortably on a laptop)
+- **No GPU, no API keys, and no network access are required.** Optional GPU
+  acceleration for the one-time corridor contraction is described in
+  `requirements-gpu-cu12.txt`.
+
+### 1. Install
 
 ```bash
-# 1. Install dependencies
+# From the repository root, create/activate your environment, then:
 conda run -n ard python -m pip install -r requirements.txt
+# Without conda, the equivalent is:
+# python -m pip install -r requirements.txt
+```
 
-# 2. Run full automated verification suite (23 tests: T1–T7, API, P3 MILP, ML-2, Cascade Lab)
+All dependencies are open source: NumPy, pandas, SciPy, GeoPandas, Shapely,
+NetworkX, OR-Tools, scikit-learn, FastAPI/uvicorn, matplotlib, and pytest.
+
+### 2. Verify your installation
+
+```bash
 conda run -n ard pytest -v tests/
+# Expected: 23 passed
+```
 
-# 3. Rebuild processed datasets & study reports (optional — already generated under data/processed/)
-conda run -n ard python scripts/build_network.py
-conda run -n ard python scripts/generate_shipments.py
-conda run -n ard python scripts/run_phase4_study.py
-conda run -n ard python scripts/run_phase6_stretch.py
+The suite covers acceptance tests T1–T7, network and shipment validity,
+the dashboard API, the P3 optimiser, the ML-2 surrogate, and the cascade lab.
 
-# 4. Launch the interactive Ariadne Digital Twin Dashboard (http://127.0.0.1:8000)
+### 3. Launch the dashboard
+
+```bash
 conda run -n ard uvicorn app.server:app --reload --port 8000
 ```
 
-## Confirmed Results Summary (North–West Africa Corridor, Seed `20261201`)
+Then open <http://127.0.0.1:8000>. Pick a hub or corridor, set the closure
+duration and remaining capacity, choose a policy, and run the simulation.
 
-- **Network (Phase 1a/1b):** `371` continental hubs (`4,106` corridors, 100% connected, road circuity median `1.4556`) → locked 7-country study region (`DZA, EGY, LBY, MAR, NER, NGA, TUN`): `111` hubs, `1,217` corridors across all 5 modes, `1,000` synthetic shipments (`17.9%` multimodal), capacities calibrated to `65%` baseline utilization.
-- **34-Scenario Backtest (Phase 4):** Mean delay cut from `258.41 h` (`P0`) to `6.62 h` (`P1`, `-97.4%`) and **`5.56 h` (`P2`, `-97.8%`, lowest delay & overloads, `0` capacity violations)**.
-- **Herding Confirmed (`cap_low = 0.7×`):** `P1` increases secondary overloaded edges `16 → 22` (`177.7 h` delay); `P2` suppresses herding (`18` overloads, `39.0 h` delay).
-- **Top Bottlenecks (48 h closure):** Sfax (`895.0 h → 30.3 h`), Tangier-Mediterranean (`816.5 h → 79.6 h`), Oran (`656.7 h → 0.0 h`).
-- **Phase 6 Stretch (`P3` OR-Tools MILP & `ML-2` Surrogate):** `P3` reaches `OPTIMAL` on all scenarios with `0` capacity violations (`P2` achieves `0.0%` gap on `SCRIPT_MARITIME_CORRIDOR_72H` and `~0.5%` gap on the Multi-OD Cascade Lab); `ML-2` achieves **`12,155×` speedup** (`0.0116 ms` vs. `140.5 ms`, held-out `MAE = 1.10 h`, `Spearman = 0.6136`).
-- **User & Viva Report:** Open `REPORTS/User/user_report.html` for the interactive 7-page progress, ML verification, and Professor/Viva presentation guide.
+### 4. Rebuild the datasets (optional)
 
-## 1. The project in one paragraph
+The processed datasets ship with the repository. To regenerate them from the
+raw AfTS-Db v3 files under `data/raw/` (read-only):
 
-Ariadne is a **reactive, simulation-based mini digital twin of a multimodal transport network** (road, rail, air, sea, inland waterway). A delay or closure is injected at a node or edge. The twin simulates how that disruption **cascades** onto other shipments through shared capacity, then **reroutes** affected shipments, **verifies** each alternative automatically, and produces an **itemised cost breakdown** compared against doing nothing. It is not a forecasting model: the delay is given, not predicted. It runs on CPU on one machine. Machine learning is a small calibrated component, not the core.
-
-**Pipeline:** delay reported → cascade simulation → rerouting → verification → cost breakdown.
-
-## 2. Honest naming note
-
-A true digital twin stays synchronised with a live physical system. Ariadne has no live feed; shipments are synthetic and the network comes from open datasets. The defensible name is **"simulation-based digital twin prototype"** (a virtual network model with perturbable state and decision support). In the report, state the lack of live synchronisation as a limitation, not a footnote.
-
-## 3. What it does
-
-| Step | Input | Output |
-| --- | --- | --- |
-| 1. Build network | Open multimodal datasets | Hub graph with mode, length, speed, capacity, transfer links |
-| 2. Generate shipments | Hub weights, gravity model | 500–2,000 synthetic shipments with origin, destination, ready time, deadline, planned route |
-| 3. Inject disruption | Node or edge, start, duration, severity | Disrupted state (full closure or capacity cut) |
-| 4. Simulate cascade | Disrupted state plus shipment load | Per-shipment new ETA, overloaded edges, spillover size and depth |
-| 5. Reroute and verify | Policies P0–P3, checks V1–V6 | Verified alternative routes or flagged infeasible shipments |
-| 6. Cost | Routes, delays, parameter table | Itemised cost per shipment and total, low / base / high range |
-
-## 4. What you can expect, and what you cannot claim
-
-**Expected outputs**
-
-- An interactive scenario: pick a disruption, see affected shipments, spillover, chosen reroutes, and a cost table on a map.
-- A bottleneck ranking: which nodes and edges, when disrupted, hurt the network most.
-- A policy comparison: do nothing vs greedy vs capacity-aware vs optional optimiser, on a delay-versus-cost Pareto plot.
-- A sensitivity analysis: how conclusions change when capacity and cost parameters change.
-
-**Claims you can defend**
-
-- Under the stated assumptions, policy X reduces late shipments and/or total cost versus doing nothing.
-- Greedy independent rerouting can *worsen* the cascade (herding onto the same alternative). This is a likely and publishable observation, and it is reported either way.
-- Conclusions are robust, or not, across parameter ranges.
-
-**Claims you cannot make**
-
-- That cost numbers equal real freight prices.
-- That simulated cascades match a real historical event (no ground truth exists in the data).
-- That the system predicts delays.
-- That it is a live-synchronised digital twin.
-
-## 5. Architecture
-
-The architecture diagram is in Canva (design titled **"Project Major: Reactive Mini Digital Twin for Multimodal Transport Disruption"** in your Canva account; it still carries the old project name and must be renamed to Ariadne). Textual version:
-
-```
-Free data  ->  Network Builder  ->  Twin State  ->  Disruption Injector  ->  Cascade Engine  ->  Reroute + Verify  ->  Cost Engine  ->  Dashboard / Reports
-                                      (graph +          (+ ML-1 severity)       (congestion,         (P0-P3, V1-V6)          (low/base/high)
-                                      synthetic                                  queues, spillover)         ^
-                                      shipments)                                        ^------ rerouted load ------+
+```bash
+conda run -n ard python scripts/build_network.py       # continental hub graph (several minutes)
+conda run -n ard python scripts/generate_shipments.py  # study region + 1,000 shipments (<1 s)
+conda run -n ard python scripts/run_phase4_study.py    # 34-scenario study + figures (~1 min)
+conda run -n ard python scripts/run_phase6_stretch.py  # P3 benchmark, ML-2, cascade lab
 ```
 
-| Module | Technology (all free) | Why this choice |
-| --- | --- | --- |
-| Network Builder | Python, GeoPandas, NetworkX (or igraph) | Standard graph tooling; igraph if NetworkX is too slow on the abstracted graph |
-| Shipment Generator | NumPy, gravity model | No shipment data is public; demand must be synthetic and declared as such |
-| Disruption Injector | Python plus ML-1 (SciPy, optional LightGBM) | Realistic delay lengths instead of arbitrary numbers |
-| Cascade Engine | Plain time-stepped Python loop (SimPy only if event-driven is needed) | Simple, testable, deterministic with a seed |
-| Reroute and Verify | NetworkX k-shortest paths; OR-Tools (Apache 2.0) for optional P3 | Textbook algorithms, explainable, no training needed |
-| Cost Engine | Python, config-driven | Every parameter visible and sweepable |
-| Sensitivity | SALib (or simple Latin hypercube in NumPy) | Shows how fragile conclusions are |
-| Dashboard | Streamlit, Folium or Plotly | Fast demo UI, free |
-| Tests | pytest | Acceptance tests per module; OpenCode implements against them |
+---
 
-## 6. Technical detail per module
+## Usage
 
-### 6.1 Network Builder
+### Interactive dashboard
 
-- Load the detailed multimodal network (road, rail, air, maritime, inland waterway) and its intermodal connections.
-- **Abstract to a hub graph.** The raw road network has on the order of a million kilometres, which is unusable for simulation. Select 50–200 hubs (major airports, ports, rail terminals, large cities). For each mode, precompute shortest paths between hub pairs on the detailed network and store them as **corridor edges** with length, free-flow speed, and mode.
-- Add **transfer links** at hubs that genuinely support more than one mode, each with a transfer time and fee (assumed parameters).
-- Output: a directed multigraph with node attributes (type, supported modes, throughput) and edge attributes (mode, length_km, speed_kmh, capacity, cost_rate).
-- Validation: graph is connected for the chosen hubs, no orphan nodes, unit sanity checks.
+The dashboard (`app/server.py`, `app/static/index.html`) is a single-page
+application backed by a FastAPI store loaded once from
+`data/processed/study_region/` and `data/processed/phase4/`. It provides:
 
-### 6.2 Shipment Generator
+- An offline map of the 111-hub study region with country polygons, hubs,
+  and corridors rendered as proportional SVG — no tile server needed.
+- A disruption picker (hub or corridor, start time, duration, remaining
+  capacity 0–100%) and policy selector (P0/P1/P2).
+- Per-policy KPIs (late shipments, delay hours, secondary overloads,
+  infeasible shipments, base cost), an itemized low/base/high cost table,
+  and a plan-versus-actual comparison.
+- Per-shipment detail: planned versus rerouted path, mode chain, delay,
+  cost, status, and the V1–V6 verification results for the chosen route.
+- Read-only Phase 4 study views: backtest scenarios, bottleneck ranking,
+  and the sensitivity sweep.
 
-- Origin–destination pairs sampled with a **gravity model**: demand between two hubs proportional to the product of their weights (from airport/port statistics) divided by distance.
-- Each shipment gets ready time, volume, value, and a deadline (planned transit time plus slack).
-- Planned route: fastest or cheapest on a generalised cost `w_time * time + w_cost * cost`.
-- Declared limitation: synthetic demand, not observed demand.
+REST endpoints: `GET /`, `GET /api/network`, `GET /api/shipments`,
+`GET /api/shipment/{id}/track`, `POST /api/simulate`,
+`GET /api/phase4/backtest`, `GET /api/phase4/bottlenecks`,
+`GET /api/phase4/sensitivity`, `GET /api/config`.
 
-### 6.3 Disruption Injector
+### Python API
 
-- Types: node outage, edge outage, capacity reduction (multiplier between 0 and 1).
-- Parameters: location, start time, duration, severity. Chosen randomly (seeded) or from scripted scenarios.
-- Duration and severity are sampled from the **ML-1 delay-severity model** (see section 7).
-- Optional: Open-Meteo weather lookups to anchor scenario narratives (for example a storm period at a port), clearly labelled as scenario realism, not causal modelling.
+```python
+import pandas as pd
 
-### 6.4 Cascade Engine
+from ariadne import load_config, compare_policies_on_scenario
+from ariadne.disruption import Disruption, build_scripted_scenarios
 
-- Time-stepped loop (step size 1 h or 6 h, configurable).
-- Edge travel time under load uses the standard BPR congestion function: `t = t0 * (1 + 0.15 * (flow/capacity)^4)`, with parameters configurable.
-- Transfer nodes behave as queues with a service rate; overflow waits.
-- Shipments blocked by the disruption either wait or are passed to the rerouting module at decision times.
-- Rerouted load is added to alternative edges; congestion recomputed; repeat until the time horizon ends.
-- Cascade metrics: number of shipments whose ETA changed, number of overloaded secondary edges, cascade depth (hops and hours from the disruption), total delay-hours.
+config = load_config("config/parameters.yaml")
 
-### 6.5 Reroute and Verify
+study = "data/processed/study_region"
+hubs = pd.read_csv(f"{study}/hubs.csv")
+corridors = pd.read_csv(f"{study}/corridors.csv")
+shipments = pd.read_csv(f"{study}/shipments.csv")
 
-| Policy | Behaviour | Purpose |
-| --- | --- | --- |
-| P0 | Do nothing (wait for the disruption to clear) | Baseline |
-| P1 | Each shipment independently takes its shortest alternative | Shows herding effect |
-| P2 | Capacity-aware sequential assignment, ordered by deadline slack | Main proposed policy |
-| P3 (optional) | Min-cost flow or small MILP with OR-Tools | Quality ceiling, only if time allows |
+# A hand-built disruption: close one corridor for 72 hours from hour 48.
+disruption = Disruption(
+    disruption_id="EXAMPLE_1",
+    target_type="edge",
+    target_id="port_115|port_733|maritime",  # "from_hub|to_hub|mode"
+    start_time_h=48.0,
+    duration_h=72.0,
+    capacity_multiplier=0.0,                  # 0.0 = full closure
+    mode="maritime",
+    cause="example_corridor_closure",
+)
 
-Every proposed alternative must pass automatic checks:
+results = compare_policies_on_scenario(
+    hubs_df=hubs,
+    corridors_df=corridors,
+    shipments_df=shipments,
+    disruptions=[disruption],
+    config=config,
+    policies=("P0", "P1", "P2"),
+)
 
-- **V1** avoids the disrupted element during its active window.
-- **V2** is connected end to end.
-- **V3** every mode change happens at a valid transfer node.
-- **V4** no edge or node exceeds capacity at the time it is used.
-- **V5** arrival is within the deadline, or the shortfall is reported.
-- **V6** cost components sum to the reported total.
+for name, result in results.items():
+    metrics = result.cascade_result.metrics
+    saving = result.cost_summary["net_saving_vs_p0"]["base"]
+    print(
+        f"{name}: delay={metrics['total_delay_hours']:.1f} h, "
+        f"late={metrics['late_shipments']}, "
+        f"overloads={metrics['overloaded_secondary_edges']}, "
+        f"net saving vs P0=${saving:,.0f}"
+    )
 
-Shipments with no valid alternative are flagged infeasible, not silently dropped.
-
-### 6.6 Cost Engine
-
-Per shipment:
-
+# Or reuse the built-in scripted scenarios (busiest seaport/corridor closures):
+scenarios = build_scripted_scenarios(hubs, corridors, shipments)
+print([s.disruption_id for s in scenarios])
 ```
-total = linehaul + transfer_handling + delay_holding + expedite_premium + sla_penalty
-linehaul          = sum over edges ( length_km * rate[mode] * volume )
-transfer_handling = sum over transfers ( fee[hub, mode_pair] * volume )
-delay_holding     = delay_days * holding_rate * shipment_value
-expedite_premium  = premium[mode_upgrade] * volume   (only if a faster mode is chosen)
-sla_penalty       = max(0, lateness_days) * penalty_rate * shipment_value
+
+Each `PolicyRunResult` carries the cascade outcomes, route overrides,
+infeasible shipment IDs, per-route `VerificationResult`s (V1–V6), and the
+itemized cost summary by tier. See [WORKING.md](WORKING.md) for the full
+semantics of every stage.
+
+### Command-line pipeline
+
+| Script | Purpose | Output |
+| --- | --- | --- |
+| `scripts/build_network.py` | Contract AfTS-Db v3 into the continental hub graph and rank candidate study regions | `data/processed/network/` |
+| `scripts/generate_shipments.py` | Extract the locked study region, generate shipments, calibrate capacities | `data/processed/study_region/` |
+| `scripts/run_cascade_smoke.py` | Quick end-to-end cascade smoke run | console |
+| `scripts/run_phase3_eval.py` | Phase 3 policy/cost/sensitivity evaluation | `data/processed/phase3/` |
+| `scripts/run_phase4_study.py` | 34-scenario backtest-style study, bottleneck ranking, figures | `data/processed/phase4/` |
+| `scripts/run_phase6_stretch.py` | P3 MILP benchmark, ML-2 surrogate training/evaluation, cascade lab | `data/processed/phase6/` |
+
+---
+
+## How Ariadne works
+
+```mermaid
+flowchart LR
+    A[AfTS-Db v3<br/>raw multimodal layers] --> B[Network Builder<br/>sparse Dijkstra contraction]
+    B --> C[Twin state<br/>371-hub graph → 111-hub study region]
+    C --> D[Shipment Generator<br/>gravity model, 1,000 shipments]
+    D --> E[Disruption Injector<br/>ML-1 delay severity]
+    E --> F[Cascade Engine<br/>BPR congestion + hub queues]
+    F --> G[Reroute and Verify<br/>P0–P3 policies, checks V1–V6]
+    G --> H[Cost Engine<br/>low / base / high, net vs P0]
+    H --> I[Dashboard and study reports]
+    J[ML-2 surrogate<br/>fast what-if prediction] -.trained on.-> F
 ```
 
-Reported as **net saving versus P0**, with a **low / base / high** range from the parameter sweep. A single point estimate would imply precision the data cannot support.
+In one paragraph per stage:
 
-### 6.7 Dashboard and Reports
+1. **Network Builder** (`ariadne/network_builder.py`, `regions.py`) selects
+   seaports, inland ports, and airports with at least one route as hubs;
+   contracts each mode's detailed network between hub pairs into corridor
+   edges with free-flow time, length, and cost rate; and adds transfer links
+   with times and fees (seaport turnaround fields from the dataset where
+   present, a documented median fill otherwise).
+2. **Study region** is chosen by enumerating contiguous 4–7 country groups
+   over Natural Earth land adjacency and ranking them by connectivity and
+   modal richness. The frozen winner is the 7-country North–West Africa
+   corridor.
+3. **Shipment Generator** (`shipment_generator.py`) samples origin–destination
+   pairs from a gravity model (`wᵢ·wⱼ / d`), plans each route on a
+   mode-expanded graph under a generalized time-plus-cost objective, and
+   calibrates corridor/hub capacities to a 65% baseline utilization target.
+4. **Disruption Injector** (`disruption.py`) applies node/edge closures and
+   partial capacity cuts over active windows. Durations can be sampled from
+   ML-1, a log-normal/Weibull severity model fitted to real BTS airline
+   delays with assumed non-air multipliers.
+5. **Cascade Engine** (`cascade.py`) advances every shipment in 1-hour steps
+   through its planned (or overridden) route. Edge times inflate with the BPR
+   function as flow approaches capacity; hub transfers queue at a service
+   rate; blocked shipments wait or are held infeasible.
+6. **Reroute and Verify** (`rerouter.py`, `verifier.py`, `optimizer_p3.py`)
+   identifies affected shipments and assigns alternatives: P0 waits, P1 takes
+   the first structurally valid path independently, P2 commits routes one by
+   one in deadline-slack order against a live capacity ledger, and P3 solves
+   all affected shipments simultaneously as a MILP. Every assignment must
+   pass V1–V6.
+7. **Cost Engine** (`cost_engine.py`) itemizes linehaul, transfer handling,
+   delay holding, expedite premium, and SLA penalty per shipment, in
+   low/base/high tiers, netted against the P0 outcome on identical inputs.
+8. **Evaluation** (`evaluation.py`, `sensitivity.py`) replays 34 frozen
+   scenarios across policies, sweeps capacity and BPR parameters, and ranks
+   every element by closure impact. ML-2 (`surrogate_ml2.py`) learns the
+   mapping from disruption features to cascade delay so interactive what-if
+   questions do not need a full simulation.
 
-- Built last, after reports and terminal output. Streamlit app: scenario picker, map with disruption, affected shipments and reroutes, cost table, policy comparison.
-- Exportable scenario report (tables and figures) for the final project document.
+The deep dive — equations, parameter provenance, ledger mechanics, MILP
+formulation, feature lists, output schemas, and the reasoning behind every
+design decision — is in **[WORKING.md](WORKING.md)**.
 
-## 7. Role of machine learning
+---
 
-**Frank summary:** the core of Ariadne is graph algorithms and simulation. Machine learning is a small calibrated component. If ML were removed entirely, the twin would still work with a parametric delay distribution.
+## Project structure
 
-| ID | Component | Status | Detail |
-| --- | --- | --- | --- |
-| ML-1 | Delay-severity model | **Included** | Fit delay duration and severity distributions on real delay records (BTS on-time data, with cause categories). Candidates: log-normal or Weibull fit, empirical resampling, optional LightGBM quantile regression conditioned on cause and time features. Validate on a held-out year (KS test, pinball loss). Used by the Disruption Injector to sample realistic durations. **Limitation:** the real data is airline data; non-air modes use assumed scaling multipliers, which must be declared. |
-| ML-2 | Cascade surrogate | **Optional stretch** | Gradient-boosted regressor trained on simulator outputs to predict total cascade delay from disruption features, giving instant what-if answers. Evaluated against the simulator itself. Build only after the core passes all acceptance tests. |
+```text
+Ariadne/
+├── ariadne/                  # Core library (all simulation and analysis code)
+│   ├── config.py             # Frozen-parameter loader (config/parameters.yaml)
+│   ├── network_builder.py    # Phase 1a: hub graph construction and validation
+│   ├── regions.py            # Natural Earth adjacency and study-region ranking
+│   ├── shipment_generator.py # Phase 1b: gravity demand, routing, capacity calibration
+│   ├── disruption.py         # Phase 2a: disruption injector and ML-1 severity model
+│   ├── cascade.py            # Phase 2b: BPR cascade engine
+│   ├── rerouter.py           # Phase 3a: policies P0–P2
+│   ├── verifier.py           # Phase 3a: route and cost checks V1–V6
+│   ├── cost_engine.py        # Phase 3b: itemized low/base/high costs
+│   ├── sensitivity.py        # Phase 3d: capacity/BPR sensitivity sweeps
+│   ├── evaluation.py         # Phase 4: scenario suite, bottlenecks, figures, exports
+│   ├── optimizer_p3.py       # Phase 6a: OR-Tools MILP policy P3
+│   ├── surrogate_ml2.py      # Phase 6b: gradient-boosted cascade surrogate
+│   └── cascade_lab.py        # Phase 6c: multi-OD cascade stress laboratory
+├── app/
+│   ├── server.py             # Phase 5: FastAPI backend and REST API
+│   └── static/index.html     # Dashboard frontend (offline SVG map)
+├── config/
+│   └── parameters.yaml       # Frozen, provenance-tagged parameter table
+├── data/
+│   ├── raw/                  # Read-only source data (AfTS-Db v3, Natural Earth)
+│   └── processed/            # Generated artifacts: network/, study_region/,
+│                             # phase3/, phase4/, phase6/
+├── docs/
+│   └── SPEC.md               # Design specification (design record)
+├── REPORTS/
+│   ├── User/                 # Human-readable progress and results reports
+│   └── Artifacts/            # Phase 0–0c data-discovery audit artifacts
+├── scripts/                  # Command-line pipeline entry points
+├── tests/                    # pytest suite (T1–T7, API, P3, ML-2, cascade lab)
+├── requirements.txt          # CPU-safe pinned dependencies
+├── requirements-gpu-cu12.txt # Optional CUDA 12 extras for the one-time contraction
+└── WORKING.md                # Deep technical explanation of how Ariadne works
+```
 
-Not used: deep learning, graph neural networks, attention models, GPUs. The previous experiment (PallasNet) showed no exploitable spatial signal in the available graph and a mostly-zero target; that is the reason forecasting was dropped in favour of this reactive design.
+---
 
-## 8. Datasets (free only)
+## Configuration
 
-All licences and attribute schemas are **to be verified in Phase 0** before any code depends on them.
+A single frozen file, `config/parameters.yaml` (frozen 2026-12-04), holds
+every parameter. Each group declares its provenance — `dataset`, `cited`, or
+`assumed` — and uncertain values are carried as `low / base / high` ranges for
+sensitivity analysis rather than point estimates:
 
-| Dataset | Used for | Notes |
-| --- | --- | --- |
-| **AfTS-Db v3** (Zenodo, DOI 10.5281/zenodo.17861120), licence **CC BY 4.0** | **Confirmed primary network.** Ships a ready-made multimodal file (africa_multimodal.gpkg, 2.4 MB) plus airport, maritime, inland-waterway, rail and road layers (roads are 1.6 GB, optional) and a METADATA.xlsx | Includes estimated annual airport and port statistics (gravity-model weights). Corridor and rail cost CSVs exist but may be infrastructure cost tables, **not freight tariffs**; confirm in METADATA.xlsx. Capacity attributes unconfirmed; if absent, capacity is assumed. v3 is the latest version found; pin v3 and cite it. Nodes metadata confirms port capacity and turnaround-time fields; edges metadata still to be checked in Phase 0 |
-| OpenStreetMap extracts (road, rail), OpenFlights routes, OurAirports, NGA World Port Index | Fallback or alternative region network | Open licences with attribution requirements (OSM is ODbL) |
-| US Freight Transload Facilities dataset (ORNL / USACE-ERDC), optional | Mode-transfer nodes if a US variant is chosen | Published for research, not exhaustive |
-| BTS Airline On-Time Performance (US DOT) | ML-1 delay severity calibration | Free public data; air-only, see limitation in section 7 |
-| Natural Earth admin-0 country boundaries (public domain) | Authoritative land-border adjacency for region definition | Added 2026-12-02. Use ADM0_A3 or ISO_A3_EH (ISO_A3 is -99 for some countries); map Somaliland to SOM; report any AfTS-Db iso3 code not found |
-| Published cost and speed ranges (for example ITF-OECD, World Bank logistics indicators) | Cost and speed parameter table | Values pulled and **cited** in Phase 0; none invented. Anything not found is marked *assumed* |
-| Synthetic shipments | Demand | Generated by the project; declared synthetic |
-
-Explicitly not used: DataCo Smart Supply Chain (no network, costs, or capacities) and any paid or restricted dataset.
-
-<aside>
-📋
-
-**Phase 0c findings (2026-12-01).** Restricting roads to secondary and above drops hubs in the largest component from 464/470 to 373/470 and reachable hub pairs from 97.5% to 62.9%; all 97 stranded hubs are airports (likely those with no airline route, to be confirmed). Hubs mostly attach to the road network through local roads, so local roads are kept as access links with class-based speeds instead of being deleted. Freight-usable transfer links (1,842) touch 467/470 hubs. Seaport turnaround-time and capacity fields are about 69% populated (medians: container 40 h, general cargo 48 h, tanker 38 h, dry bulk 94 h, roro 26 h); vessel_count_total is 100% populated. Airline routes are stored in both directions (97.7% reciprocal). Rail gauge breaks occur at only 2 shared nodes, so gauge modelling is dropped. **Rejected 0c outputs:** the top region groups (non-contiguous; the edge-derived adjacency table has 317 country pairs, which looks far too many for Africa's land borders and the enumeration was capped at 1M) and the circuity check (1 of 5 ratios above 2.0, run only on lake ports on a fragmented graph). **Confirmed decisions (approved 2026-12-04):** no more Phase 0 rounds; network = open rail + all road classes with class-based speeds + freight-usable transfers (passenger links as a sensitivity run); hubs = seaports + inland ports + airports with at least one route; region chosen after the builder runs, using free Natural Earth boundaries (`data/raw/ne_countries/`) for adjacency; port turnaround fields (`time_*_h`) used as sea-to-land transfer times with documented fill for missing values.
-
-</aside>
-
-<aside>
-📋
-
-**Phase 0b findings (2026-12-01).** All 8,435 multimodal endpoints resolve to nodes in the mode layers. The assembled all-links graph has 97.7% of nodes in one component and 98.7% of hubs (464 of 470) inside it, but this figure is **optimistic for freight**: it includes disused or abandoned rail, passenger-only transfer links (6,816 of 8,658 are passenger-only) and every road class. Transfer links are all modelled and have near-zero length, so transfer time and cost are assumed (port turnaround fields may help). Road class (`tag_highway`) exists, but road maxspeed is populated for only 8.6% of sampled edges and rail speed for 2.2%, so speeds come from a class-based default table. Cost CSVs are capital and O&M tables with undocumented units, not freight rates. Compute is feasible: single-source road Dijkstra takes about 0.34 s and 1.1 GiB RAM on the full road graph. The sub-region result from 0b was rejected (the groups were not geographically contiguous). Phase 0c re-checks connectivity with freight-realistic filters and defines regions by land borders only.
-
-</aside>
-
-<aside>
-📋
-
-**Phase 0 findings (2026-12-01, from OpenCode's inspection of AfTS-Db v3).** All 10 files present, all checksums match. The multimodal file has **edges only** (8,658 transfer links, all modelled, no nodes layer). **Edge capacity: absent.** **Freight costs: absent** (the two cost CSVs hold capital, O&M and investment values). Speeds are sparse (rail speed fields; road maxspeed on a small part of the sample). Lengths exist with units (airline routes have none). Port capacity and vessel counts, and airport seat counts, exist as node-level weights. No shipment demand and no cascade ground truth. Maritime nodes (EPSG:3395) and edges (EPSG:4326) use different CRSs. The road layer has about 2.1M nodes and 2.2M edges. 17 data-quality flags recorded. **Consequence:** capacity, cost and demand are all assumed parameters, so conclusions are about relative policy comparison and sensitivity, not absolute magnitudes. Phase 0b (connectivity, country coverage, road class and speed, cost join, compute benchmark) is required before the spec is frozen.
-
-</aside>
-
-## 9. APIs and tooling (free only)
-
-**The core system needs no API.** It runs offline on downloaded data.
-
-| Item | Use | Required? | Caveat |
-| --- | --- | --- | --- |
-| Open-Meteo API | Weather context for scenario realism | Optional | Free for non-commercial use, no key; check current terms |
-| Nominatim (OSM geocoding) | Place-name search in the dashboard | Optional | Strict rate limit and usage policy; cache results |
-| OSM or similar map tiles | Dashboard base map | Optional | Attribution required; respect tile usage policy |
-| Python libraries: NetworkX / igraph, GeoPandas, NumPy, SciPy, SimPy, OR-Tools, LightGBM, scikit-learn, SALib, Streamlit, Folium / Plotly, pytest | All computation, ML, UI, tests | Yes | All open-source |
-
-No paid APIs, no paid LLM calls at runtime.
-
-## 10. Parameter table (single config file)
-
-Frozen before tuning begins. Values come from cited sources or are labelled *assumed*.
-
-| Parameter group | Examples | Source rule |
-| --- | --- | --- |
-| Speeds | Free-flow speed per mode | Cited or assumed |
-| Capacities | Edge and hub throughput | Dataset attribute if present, else assumed |
-| Costs | Rate per tonne-km per mode, transfer fee, expedite premium | Cited range, low / base / high |
-| Time | Transfer time, step size, horizon | Assumed |
-| Congestion | BPR alpha and beta | Standard defaults, swept |
-| Business | Holding rate, SLA penalty rate, deadline slack | Assumed, swept |
-| Scale | Number of hubs, shipments, scenarios, seeds | Fixed per experiment |
-
-## 11. Evaluation and acceptance criteria
-
-<aside>
-🔎
-
-**What "backtest" means in this project.** There is no historical record of real cascades in the data, so the simulator cannot be backtested against real outcomes. "Backtest-style" here means: (1) replaying a fixed library of scripted and seeded-random disruption scenarios and comparing policies P0–P2 on identical scenarios; (2) validating ML-1 on a held-out year of real delay data; (3) stress and sensitivity runs across parameter ranges. Reports must say this explicitly.
-
-</aside>
-
-**Unit and behaviour tests (pytest)**
-
-- T1: zero disruption leads to zero change in ETA and cost versus the plan.
-- T2: a longer or larger disruption never *reduces* total delay under P0.
-- T3: conservation: every shipment ends delivered, held, or flagged infeasible.
-- T4: no capacity violation after P2 (and P3).
-- T5: identical results for identical seeds.
-- T6: cost components sum to totals.
-- T7: mutation test: deliberately broken routes are caught by V1–V5.
-
-**Study metrics**
-
-- Late shipments, total delay-hours, cascade size and depth.
-- Total cost and net saving versus P0, with low / base / high range.
-- Policy comparison P0 vs P1 vs P2 (vs P3), many random disruptions over multiple seeds.
-- Sensitivity of rankings to capacity and cost parameters.
-
-Success is defined as **reporting these results honestly**, not as proving P2 always wins.
-
-## 12. Timeline (core about 4 weeks; dashboard and stretch afterwards)
-
-| Phase | Duration | Deliverable |
-| --- | --- | --- |
-| 0. Data discovery | 3–4 days | Schema dump, licence check, region decision, parameter table with citations |
-| 1. Network and shipments | Week 1 | Hub graph, validated connectivity, synthetic shipments, planned routes |
-| 2. Disruption and cascade | Week 2 | Injector (including ML-1, with a parametric-distribution fallback), cascade engine, tests T1–T5 passing |
-| 3. Reroute, verify, cost | Week 3 | Policies P0–P2, checks V1–V6, cost engine, sensitivity sweeps |
-| 4. Reports and terminal results | Week 4 | Backtest-style scenario reports (see section 11), structured terminal output (CLI tables, JSON and CSV exports), final figures, written report |
-| 5. Dashboard | After Phase 4 | Streamlit app built on the same exported results |
-| 6. Stretch (only after the project is complete and time allows) | Time permitting | P3 OR-Tools optimiser, ML-2 cascade surrogate |
-
-Data cleaning in Phase 0 and Phase 1 is where schedules usually slip.
-
-## 13. Team workflow
-
-| Who | Role |
+| Group | Contents |
 | --- | --- |
-| You | Own scope, freeze the parameter table and region choice, final decisions |
-| This Claude account | Write specs, interfaces, acceptance tests; review results |
-| Second Claude account | Independent reviewer: attack the spec and results before and after implementation |
-| OpenCode (on-premise) | Implement, test, debug one module at a time against its acceptance tests; no cross-module edits |
+| `network_rules` | Modal filters (open rail, all road classes, freight transfers), hub definition, region-selection criteria and the locked study region |
+| `speeds_kmh` | Free-flow speeds by mode and road class (cited corridor-study benchmarks) |
+| `linehaul_cost_usd_per_tkm` | Freight rates per tonne-km by mode and tier (cited World Bank / ITF-OECD / UNCTAD ranges) |
+| `transfers` | Seaport turnaround times (dataset fields + documented median fill), mode-transfer times and handling fees, expedite premiums |
+| `capacity` | Calibration to 65% baseline utilization (50–75% band), minimum capacities, sensitivity multipliers 0.7×/1.0×/1.3× |
+| `congestion_bpr` | BPR α/β: base 0.15/4.0, swept over low/high ranges |
+| `business` | Deadline slack (25% base), holding rate (0.10%/day), SLA penalty (1.0%/late day), generalized-cost weights (`w_time` = 1.50 USD/h/t, `w_cost` = 1.00) |
+| `simulation` | 1-hour step, 21-day horizon, 1,000 shipments, seed `20261201`, gravity exponent 1.0, k = 5 candidate paths, 30 random scenarios, non-air delay multipliers |
 
-Rules carried over from the PallasNet experience: change one thing at a time, confirm by running code, and never tune parameters after seeing results.
+The standing rule is: **freeze first, never tune after seeing results.**
+Sensitivity sweeps vary the declared ranges; they never overwrite the frozen
+base case.
 
-## 14. Risks and limitations
+---
 
-- **Capacity data may not exist** in the chosen dataset; capacities then become assumptions and conclusions must be shown robust to them.
-- **Delay calibration is air-only**; other modes rely on assumed multipliers.
-- **No ground truth for cascades**; validation is by behaviour tests, baselines, and sensitivity, not by matching a real event.
-- **Scope creep** (global network, real-time feeds, neural models). Out of scope by decision.
-- **Licence and attribution** obligations for OSM-derived and other open data.
-- **Greedy rerouting may beat the proposed policy in some scenarios**; this is reported as found.
+## Datasets and licenses
 
-## 15. Decisions (resolved 2026-12-01)
+All data is free and openly licensed. The core system needs no API and runs
+fully offline on downloaded data.
 
-- [x]  Region: **AfTS-Db (Africa)**. It is the only packaged, openly licensed (CC BY 4.0), already-integrated multimodal dataset found; the alternatives must be assembled from separate sources. Re-check attributes in Phase 0.
-- [x]  P3 (OR-Tools optimiser) and ML-2 (surrogate) are **in the plan**, implemented only after the core project is complete and time allows (Phase 6).
-- [x]  Delivery order: (1) reports with backtest-style scenario evaluation, (2) structured terminal results, (3) dashboard. Streamlit by default; a Node front end only if a custom UI is later required.
-- [x]  Report naming: **"simulation-based digital twin prototype"**.
-- [x]  Project name: **Ariadne** (the thread that finds the way out of the labyrinth, which is what rerouting does).
+| Dataset | Used for | License / notes |
+| --- | --- | --- |
+| **AfTS-Db v3** (Zenodo, DOI [10.5281/zenodo.17861120](https://doi.org/10.5281/zenodo.17861120)) | Primary multimodal network: maritime, rail, road, air, inland-waterway layers and intermodal transfers; airport/port statistics as gravity weights | **CC BY 4.0**; version pinned in Phase 0, checksums verified. Contains no edge capacities, no freight tariffs, and no observed demand (confirmed in Phase 0) |
+| Natural Earth Admin-0 boundaries | Authoritative land-border adjacency for study-region selection | Public domain |
+| US DOT BTS Airline On-Time Performance | ML-1 delay-severity calibration (with held-out validation) | Free public data; air-only — non-air modes use declared assumed multipliers |
+| Published cost/speed benchmarks (World Bank, ITF-OECD, UNCTAD) | Parameter table ranges in `config/parameters.yaml` | Cited per parameter group; anything not found is marked *assumed* |
+| Synthetic shipments | Demand (generated by this project, seed-fixed) | Declared synthetic; not observed demand |
 
-### Phase 0c → Phase 1 Decisions (resolved 2026-12-04)
+Explicitly not used: DataCo Smart Supply Chain (no network, capacities, or
+costs) and any paid or restricted dataset.
 
-- [x]  **Close Phase 0:** No Phase 0d; proceed directly to Phase 1.
-- [x]  **Network definition:** Open rail (`status == 'open'`) + all road classes (with class-based free-flow speeds) + freight-usable transfers (`usage_type` in `{'freight', 'freight/passenger'}`, 1,842 links; passenger links kept only as an optional sensitivity run).
-- [x]  **Hub set:** All seaports + all inland waterway (IWW) ports + airports with at least one airline route.
-- [x]  **Study region selection:** Build the hub graph first, then choose the contiguous 4–7 country study region using Natural Earth Admin-0 boundaries (`data/raw/ne_countries/ne_10m_admin_0_countries.shp`, `ADM0_A3`/`ISO_A3_EH`, mapping Somaliland to `SOM`).
-- [x]  **Sea-to-land transfer times:** Use AfTS-Db seaport `time_*_h` turnaround fields where present (~69%), with a documented fill rule for missing values (~31%).
+---
+
+## Evaluation and testing
+
+There is no historical record of real cascades in the data, so Ariadne cannot
+be validated against real outcomes. Evaluation therefore means three things,
+stated plainly in every report: (1) replaying a frozen library of scripted
+and seeded-random scenarios across policies on identical inputs; (2) validating
+ML-1 on held-out real delay data; and (3) stress and sensitivity runs across
+the declared parameter ranges.
+
+**Behavioral acceptance tests (pytest, T1–T7):**
+
+| Test | Guarantee |
+| --- | --- |
+| T1 | Zero disruption ⇒ zero change in ETA and cost versus plan |
+| T2 | A longer or larger disruption never *reduces* total delay under P0 |
+| T3 | Conservation: every shipment ends delivered, held, or flagged infeasible |
+| T4 | No capacity violation after P2 (and after P3) |
+| T5 | Identical results for identical seeds (full determinism) |
+| T6 | Cost components sum exactly to reported totals |
+| T7 | Mutation test: deliberately broken routes are caught by V1–V6 |
+
+Study metrics: late shipments, total delay-hours, cascade size and depth,
+secondary overloaded edges, total cost and net saving versus P0 (low/base/
+high), and sensitivity of policy rankings to capacity and congestion
+parameters. Success is defined as **reporting these results honestly** — not
+as proving any policy always wins. (On pure mean cost, greedy P1 does beat
+capacity-aware P2 slightly; see [Headline results](#headline-results).)
+
+Run the suite with:
+
+```bash
+conda run -n ard pytest -v tests/
+```
+
+---
+
+## Scope and limitations
+
+- **Simulation-based prototype, not a live twin.** There is no live feed;
+  shipments are synthetic and the network comes from open datasets. This is
+  stated as a limitation, not a footnote.
+- **Assumed capacities and costs.** AfTS-Db has no edge capacities or freight
+  tariffs. Capacities are calibrated to a utilization target and costs are
+  cited ranges; conclusions defend *relative* policy rankings, herding
+  dynamics, and robustness across sweeps — not absolute real-world prices.
+- **No cascade ground truth.** Validation is by behavior tests, baselines,
+  and sensitivity, never by matching a real historical event.
+- **Air-only delay calibration.** ML-1 is fitted on BTS airline data; other
+  modes use declared scaling multipliers.
+- **ML-2 is evaluated against the simulator**, because that is the only
+  ground truth the project has. It predicts the simulator, not reality.
+- **Out of scope by decision:** global real-time feeds, neural forecasting
+  models, and live optimization. A previous forecasting attempt (PallasNet)
+  found no exploitable spatial signal and a mostly-zero target in the
+  available graph data, which is why this design is reactive rather than
+  predictive.
+
+---
+
+## Roadmap
+
+Phases 0–6 are complete, including the stretch components (P3 optimiser,
+ML-2 surrogate, cascade lab, dashboard). Remaining future work, in priority
+order, is documented in [WORKING.md](WORKING.md#16-remaining-future-work):
+real-data calibration when suitable open data exists, live-feed
+synchronization, historical validation, full multi-mode ML-1 calibration,
+optional external context APIs, continental-scale coverage, and optional
+method refinements (SALib global sensitivity, event-driven engine).
+
+---
+
+## Development
+
+The workflow is deliberately simple and sequential:
+
+1. Read [WORKING.md](WORKING.md) and `docs/SPEC.md` before changing behavior.
+2. Treat `config/parameters.yaml` as frozen. To explore a parameter change,
+   add it to a sensitivity sweep; do not retune the base case after seeing
+   results.
+3. Change one thing at a time, and confirm by running code:
+   `conda run -n ard pytest -v tests/`.
+4. Keep modules single-purpose (one module per pipeline stage, per the
+   project structure above) and preserve the determinism guarantee (T5):
+   every random draw must come from the seeded generator.
+5. Regenerate artifacts with the scripts in `scripts/` rather than editing
+   files under `data/processed/` by hand; `data/raw/` is read-only.
+
+---
+
+## Documentation map
+
+| Document | Contents |
+| --- | --- |
+| `README.md` (this file) | Overview, quick start, headline results, usage |
+| [`WORKING.md`](WORKING.md) | Deep technical explanation: data model, algorithms, equations, parameters, outputs, and troubleshooting |
+| `docs/SPEC.md` | Original design specification and decision record (retained as the design record; §16 lists remaining future work) |
+| `REPORTS/User/user_report.md` / `.html` | Human-readable progress report, results tables, and presentation guide |
+| `REPORTS/Artifacts/AfTS-Db_v3_Phase0{b,c}/` | Phase 0–0c data-discovery audits: inventories, quality flags, connectivity and freight-filter analyses |
+| `data/processed/phase4/phase4_study_report.md` | 34-scenario study report with figures |
+| `data/processed/phase6/phase6_summary.json` | P3/ML-2/cascade-lab verified metrics |
+
+---
+
+## Attribution
+
+Please cite the datasets, not just the code:
+
+- AfTS-Db v3 — Africa Transport Database, Zenodo DOI
+  [10.5281/zenodo.17861120](https://doi.org/10.5281/zenodo.17861120), CC BY 4.0.
+- Natural Earth — naturalearthdata.com (public domain).
+- US DOT BTS Airline On-Time Performance data.
+
+If you reuse Ariadne's results, please also state the frozen seed
+(`20261201`) and configuration (`config/parameters.yaml`, frozen
+2026-12-04) so the experiment is reproducible.
+
+---
+
+## License
+
+No project license file is currently included in this repository. The
+underlying AfTS-Db v3 dataset is licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and Natural Earth
+data is public domain; please respect those terms for any redistribution of
+derived data.

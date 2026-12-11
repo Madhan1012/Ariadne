@@ -11,7 +11,7 @@ from pathlib import Path
 from common import RESULTS, ROOT, SEED
 
 SCRIPTS = Path(__file__).resolve().parent
-CLAUDE = ROOT / "REPORTS" / "Claude" / "phase0b_answers.md"
+OUTPUT = RESULTS / "phase0b_answers.md"
 
 
 def load_json(name: str) -> dict:
@@ -70,7 +70,7 @@ def main() -> None:
     airline_res = airline["endpoint_resolution"]
 
     lines: list[str] = []
-    lines.append("# Ariadne Phase 0b — Answers for Claude")
+    lines.append("# Ariadne Phase 0b — Answers")
     lines.append("")
     lines.append(
         f"Seed: `{SEED}`. Raw data was read only. All scripts are in `REPORTS/Artifacts/AfTS-Db_v3_Phase0b/scripts/`; "
@@ -409,9 +409,9 @@ def main() -> None:
     )
     lines.append("")
 
-    CLAUDE.parent.mkdir(parents=True, exist_ok=True)
-    CLAUDE.write_text("\n".join(lines), encoding="utf-8")
-    print(CLAUDE)
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT.write_text("\n".join(lines), encoding="utf-8")
+    print(OUTPUT)
 
 
 if __name__ == "__main__":

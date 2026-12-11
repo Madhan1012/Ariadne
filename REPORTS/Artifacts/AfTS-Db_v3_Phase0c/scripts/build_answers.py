@@ -9,7 +9,7 @@ from pathlib import Path
 from common import RESULTS, ROOT, SEED
 
 
-CLAUDE = ROOT / "REPORTS" / "Claude" / "phase0c_answers.md"
+OUTPUT = RESULTS / "phase0c_answers.md"
 
 
 def load_json(name: str) -> dict:
@@ -72,7 +72,7 @@ def main() -> None:
     gauge = edge_facts["open_rail_gauge"]
 
     lines: list[str] = []
-    lines.append("# Ariadne Phase 0c — Answers for Claude")
+    lines.append("# Ariadne Phase 0c — Answers")
     lines.append("")
     lines.append(
         f"Seed: `{SEED}`. Raw data was read only. Scripts: `REPORTS/Artifacts/AfTS-Db_v3_Phase0c/scripts/`; "
@@ -370,9 +370,9 @@ def main() -> None:
         )
     lines.append("")
 
-    CLAUDE.parent.mkdir(parents=True, exist_ok=True)
-    CLAUDE.write_text("\n".join(lines), encoding="utf-8")
-    print(CLAUDE)
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT.write_text("\n".join(lines), encoding="utf-8")
+    print(OUTPUT)
 
 
 if __name__ == "__main__":
