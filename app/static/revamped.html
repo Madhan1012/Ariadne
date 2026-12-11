@@ -1,0 +1,2280 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ariadne — Multimodal Freight Digital Twin</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1d1d1f',
+        'on-primary': '#ffffff',
+        'secondary': '#48484a',
+        'on-secondary': '#ffffff',
+        'surface': '#f5f5f7',
+        'on-surface': '#1d1d1f',
+        'on-surface-variant': '#6e6e73',
+        'surface-card': '#ffffff',
+        'on-surface-card': '#1d1d1f',
+        'surface-container': '#e5e5ea',
+        'on-surface-container': '#1d1d1f',
+        'surface-container-high': '#d1d1d6',
+        'on-surface-container-high': '#1d1d1f',
+        'outline': '#d2d2d7',
+        'outline-variant': '#e5e5ea',
+        'hub-blue': '#0071e3',
+        'on-hub-blue': '#ffffff',
+        'origin-green': '#16a34a',
+        'on-origin-green': '#272727',
+        'origin-tint': '#dcfce7',
+        'on-origin-tint': '#14532d',
+        'end-indigo': '#0e7490',
+        'on-end-indigo': '#ffffff',
+        'end-tint': '#cffafe',
+        'on-end-tint': '#164e63',
+        'edge-grey': '#9ca3af',
+        'disruption-red': '#ff3b30',
+        'on-disruption-red': '#212121',
+        'disruption-orange': '#ff6b00',
+        'disruption-tint': '#fee2e2',
+        'on-disruption-tint': '#7f1d1d',
+        'route-planned': '#3b82f6',
+        'route-p0': '#d97706',
+        'route-p1': '#7c3aed',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '18px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '20px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+        'button-press': '100ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'button-press': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'button-press': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    .material-symbols-outlined {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Helvetica Neue", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      scroll-behavior: smooth;
+    }
+    .font-mono, code, .tabular-nums {
+      font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .frosted-panel {
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+    }
+    @keyframes disruptionWave {
+      0% { transform: scale(1); opacity: 0.85; }
+      75% { transform: scale(2.8); opacity: 0; }
+      100% { transform: scale(2.8); opacity: 0; }
+    }
+    @keyframes edgeWavePulse {
+      0%, 100% { stroke-opacity: 0.25; stroke-width: 12px; }
+      50% { stroke-opacity: 0.65; stroke-width: 20px; }
+    }
+    .disruption-wave {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: disruptionWave 1.8s cubic-bezier(0.2, 0, 0, 1) infinite;
+    }
+    .disruption-wave-delay {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: disruptionWave 1.8s cubic-bezier(0.2, 0, 0, 1) 0.65s infinite;
+    }
+    .disruption-edge-wave {
+      animation: edgeWavePulse 1.6s ease-in-out infinite;
+    }
+    input[type="range"] {
+      accent-color: #1d1d1f;
+    }
+    .leaflet-container {
+      background: #f5f5f7;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+    }
+    .leaflet-tile-pane {
+      filter: grayscale(92%) brightness(1.06) contrast(0.88);
+    }
+    .leaflet-bottom.leaflet-right {
+      margin-bottom: 92px;
+      margin-right: 6px;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface h-screen w-full overflow-hidden flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- ===================================================================== -->
+  <!-- SECTION A: FULL-SCREEN INTERACTIVE MAP WORKSPACE                      -->
+  <!-- ===================================================================== -->
+  <section id="map-workspace" class="relative w-full flex-1 min-h-0 bg-surface overflow-hidden" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top-Left Floating Navigation Menu, Brand & Map Controls Pill (1.0x Scale) -->
+    <div class="absolute top-3.5 left-4 z-30 flex flex-wrap items-center gap-2">
+      <!-- Three-line Navigation Menu (Hover / Click) -->
+      <div class="relative" id="nav-menu-wrap">
+        <button type="button" id="btn-nav-menu" aria-label="Open navigation menu" aria-expanded="false" class="frosted-panel w-10 h-10 rounded-full border border-outline-variant shadow-sm flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
+        </button>
+        <div id="nav-menu-dropdown" class="hidden absolute left-0 top-full mt-2 w-[240px] frosted-panel rounded-xl border border-outline p-1.5 shadow-xl z-50 flex flex-col gap-1">
+          <div class="px-2.5 py-1 font-label text-[10px] font-semibold text-on-surface-variant uppercase tracking-wide">
+            Workspace Panels
+          </div>
+          <button type="button" id="nav-item-disruption" class="w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left hover:bg-surface-container transition-colors">
+            <span class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[17px] text-on-surface" aria-hidden="true">tune</span>
+              <span class="font-label text-[13px] font-semibold text-on-surface">Disruption Injection</span>
+            </span>
+            <span id="nav-dot-disruption" class="w-2 h-2 rounded-full bg-primary"></span>
+          </button>
+          <button type="button" id="nav-item-breakdown" class="w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left hover:bg-surface-container transition-colors">
+            <span class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[17px] text-on-surface" aria-hidden="true">table_chart</span>
+              <span class="font-label text-[13px] font-semibold text-on-surface">Cost &amp; Time Breakdown</span>
+            </span>
+            <span id="nav-dot-breakdown" class="w-2 h-2 rounded-full bg-primary"></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="frosted-panel rounded-full border border-outline-variant px-4 py-1.5 shadow-sm flex items-center gap-2.5">
+        <div class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">hub</span>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span class="font-title text-[15px] font-semibold text-on-surface" data-design-text-token="title-md">Ariadne</span>
+          <span class="font-body text-[13px] text-on-surface-variant hidden sm:inline" data-design-text-token="body-sm">NW Africa Freight Digital Twin</span>
+        </div>
+      </div>
+
+      <div class="frosted-panel rounded-full border border-outline-variant p-1 shadow-sm flex items-center gap-1">
+        <button type="button" id="btn-fit-route" title="Fit map to active route" class="px-3 py-1.5 rounded-full text-on-surface hover:bg-surface-container font-label text-[12px] font-semibold transition-colors">
+          Fit Route
+        </button>
+        <button type="button" id="btn-reset-view" title="Reset map view" class="px-3 py-1.5 rounded-full text-secondary hover:text-on-surface hover:bg-surface-container font-label text-[12px] font-semibold transition-colors">
+          Reset View
+        </button>
+      </div>
+    </div>
+
+    <!-- Interactive Map Canvas: Leaflet (Primary) + Natural Earth SVG (Fallback) -->
+    <div id="leaflet-map" class="absolute inset-0 z-10 w-full h-full"></div>
+
+    <div id="svg-fallback-wrap" class="absolute inset-0 z-10 w-full h-full flex items-center justify-center bg-surface overflow-hidden">
+      <svg id="nwa-svg-map" viewBox="0 0 1100 580" overflow="visible" class="w-full h-full" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Africa Multimodal Freight Map">
+        <g id="svg-africa-continent"></g>
+        <g id="svg-countries" fill="#ffffff" stroke="#d2d2d7" stroke-width="1.2"></g>
+        <g id="svg-country-labels" font-family="JetBrains Mono, monospace" font-size="11" fill="#6e6e73" opacity="0.7"></g>
+        <g id="svg-corridors"></g>
+        <g id="svg-disruption-layer"></g>
+        <g id="svg-routes-layer"></g>
+        <g id="svg-travel-layer"></g>
+        <g id="svg-hubs-layer"></g>
+        <g id="svg-hover-layer"></g>
+      </svg>
+      <div id="local-map-badge" class="hidden absolute top-20 left-4 px-3.5 py-1.5 rounded-full frosted-panel border border-outline-variant font-mono text-[12px] text-on-surface-variant shadow-sm">
+        Local Africa Placeholder
+      </div>
+    </div>
+
+    <!-- Dynamic Floating Hover Tooltip (Node / Edge) -->
+    <div id="map-tooltip" class="hidden fixed z-50 pointer-events-none frosted-panel rounded-md border border-outline px-3.5 py-2 shadow-lg">
+      <div id="map-tooltip-title" class="font-label text-[15px] font-semibold text-on-surface"></div>
+      <div id="map-tooltip-sub" class="font-mono text-[13px] text-on-surface-variant"></div>
+    </div>
+
+    <!-- Floating Disruption Injection Card (Top-Right Overlay, 1.0x Scale) -->
+    <aside id="disruption-panel" class="absolute top-3.5 right-4 z-30 w-[340px] max-w-[calc(100vw-2rem)] frosted-panel rounded-xl border border-outline-variant p-4 shadow-xl flex flex-col gap-3 transition-all duration-surface-enter">
+      <!-- Card Header + Hide Button -->
+      <div class="flex items-center justify-between border-b border-outline-variant pb-2.5">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-primary" aria-hidden="true"></span>
+          <h2 class="font-title text-[15px] font-semibold text-on-surface" data-design-text-token="title-md">Disruption &amp; Route Control</h2>
+        </div>
+        <button type="button" id="btn-hide-panel" aria-label="Hide disruption panel" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high font-label text-[12px] font-semibold transition-colors">
+          <span>Hide</span>
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">close</span>
+        </button>
+      </div>
+
+      <!-- Map Pick Mode Segmented Control -->
+      <div class="flex flex-col gap-1.5">
+        <span class="font-label text-[11px] font-semibold text-on-surface-variant uppercase" data-design-text-token="label-sm">Map Click Mode</span>
+        <div class="grid grid-cols-4 gap-1 p-1 rounded-full bg-surface-container border border-outline-variant">
+          <button type="button" data-pick-mode="start" class="pick-mode-btn py-1 px-1.5 rounded-full text-secondary hover:text-on-surface font-label text-[11px] font-medium transition-colors">Start</button>
+          <button type="button" data-pick-mode="end" class="pick-mode-btn py-1 px-1.5 rounded-full text-secondary hover:text-on-surface font-label text-[11px] font-medium transition-colors">End</button>
+          <button type="button" data-pick-mode="disruption" class="pick-mode-btn py-1 px-1.5 rounded-full bg-surface-card text-on-surface border border-outline shadow-sm font-label text-[11px] font-semibold transition-colors">Disrupt</button>
+          <button type="button" data-pick-mode="scripted" class="pick-mode-btn py-1 px-1.5 rounded-full text-secondary hover:text-on-surface font-label text-[11px] font-medium transition-colors">Scripted</button>
+        </div>
+      </div>
+
+      <!-- Pre-Scripted High-Impact Scenarios (Visible when "Scripted" tab is active) -->
+      <div id="scripted-presets-wrap" class="hidden flex flex-col gap-1.5">
+        <span class="font-label text-[11px] font-semibold text-on-surface-variant uppercase">5 Pre-Scripted Disruption Scenarios</span>
+        <div id="scripted-presets-list" class="flex flex-col gap-1.5 max-h-[220px] overflow-y-auto pr-0.5"></div>
+      </div>
+
+      <!-- Route / Shipment Selector -->
+      <div class="flex flex-col gap-1">
+        <div class="flex items-center justify-between gap-2">
+          <label for="shipment-select" class="font-label text-[11px] font-semibold text-on-surface-variant uppercase" data-design-text-token="label-sm">Active Shipment / OD</label>
+          <span id="od-badge" class="font-mono text-[11px] text-on-surface"></span>
+        </div>
+        <select id="shipment-select" class="w-full px-3 py-1.5 rounded-md border border-outline bg-surface-card text-on-surface font-mono text-[12px] focus:border-primary focus:ring-0"></select>
+      </div>
+
+      <!-- Disruption Target Type Toggle -->
+      <div class="flex flex-col gap-1.5">
+        <span class="font-label text-[11px] font-semibold text-on-surface-variant uppercase" data-design-text-token="label-sm">Disruption Target Type</span>
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-full bg-surface-container border border-outline-variant">
+          <button type="button" id="toggle-hub" data-target-type="hub" class="py-1 px-3 rounded-full bg-surface-card text-on-surface border border-outline shadow-sm font-label text-[12px] font-semibold">Node (Hub)</button>
+          <button type="button" id="toggle-corridor" data-target-type="corridor" class="py-1 px-3 rounded-full text-secondary hover:text-on-surface font-label text-[12px] font-medium">Edge (Corridor)</button>
+        </div>
+      </div>
+
+      <!-- Target Selector -->
+      <div class="flex flex-col gap-1">
+        <label for="target-select" class="font-label text-[11px] font-semibold text-on-surface-variant uppercase" data-design-text-token="label-sm">Selected Target</label>
+        <select id="target-select" class="w-full px-3 py-1.5 rounded-md border border-outline bg-surface-card text-on-surface font-mono text-[12px] focus:border-primary focus:ring-0"></select>
+      </div>
+
+      <!-- Disruption Sliders -->
+      <div class="grid grid-cols-1 gap-2 pt-0.5">
+        <div class="flex flex-col gap-0.5">
+          <div class="flex justify-between">
+            <label for="slider-start" class="font-label text-[12px] font-medium text-on-surface-variant">Start Time (h)</label>
+            <span id="val-start" class="font-mono text-[12px] text-on-surface tabular-nums">0 h</span>
+          </div>
+          <input id="slider-start" type="range" min="0" max="504" step="6" value="0" class="w-full cursor-pointer">
+        </div>
+
+        <div class="flex flex-col gap-0.5">
+          <div class="flex justify-between">
+            <label for="slider-duration" class="font-label text-[12px] font-medium text-on-surface-variant">Duration (h)</label>
+            <span id="val-duration" class="font-mono text-[12px] text-on-surface tabular-nums">48 h</span>
+          </div>
+          <input id="slider-duration" type="range" min="1" max="240" step="1" value="48" class="w-full cursor-pointer">
+        </div>
+
+        <div class="flex flex-col gap-0.5">
+          <div class="flex justify-between">
+            <label for="slider-cap" class="font-label text-[12px] font-medium text-on-surface-variant">Capacity Remaining (%)</label>
+            <span id="val-cap" class="font-mono text-[12px] text-on-surface tabular-nums">0% (Outage)</span>
+          </div>
+          <input id="slider-cap" type="range" min="0" max="100" step="5" value="0" class="w-full cursor-pointer">
+        </div>
+      </div>
+
+      <!-- Primary Action Button -->
+      <button type="button" id="btn-simulate" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-md bg-primary text-on-primary font-label text-[13px] font-semibold shadow-sm transition-transform duration-state-change hover:-translate-y-0.5 hover:bg-secondary active:scale-[0.98] disabled:opacity-50">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bolt</span>
+        <span id="btn-simulate-text" data-design-text-token="label-lg">Inject Disruption &amp; Simulate</span>
+      </button>
+    </aside>
+
+    <!-- Floating 4-Route Cost & Time Breakdown Card (Left Overlay, Bigger & Single-Line Cards + Cost/Time Graphs) -->
+    <aside id="results-breakdown" class="absolute top-16 left-4 z-30 w-[660px] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-130px)] overflow-y-auto frosted-panel rounded-xl border border-outline-variant p-4 shadow-xl flex flex-col gap-3 transition-all duration-surface-enter" data-stitch-vh="max-h-[calc(1024px-130px)]===max-h-[calc(100vh-130px)]">
+      <div class="flex items-center justify-between border-b border-outline-variant pb-2.5 gap-3">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-primary" aria-hidden="true"></span>
+          <h2 class="font-title text-[15px] font-semibold text-on-surface" data-design-text-token="title-md">4-Route Cost &amp; Time Breakdown</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="breakdown-status-badge" class="inline-flex px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface font-mono text-[11px] font-semibold">No Route Selected</span>
+          <button type="button" id="btn-hide-breakdown" aria-label="Hide breakdown card" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high font-label text-[12px] font-semibold transition-colors">
+            <span>Hide</span>
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Summary Cards Grid (Single-line titles & values) -->
+      <div id="route-summary-cards" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-stretch"></div>
+
+      <!-- Cost & Time Comparison Graphs (4 Routes) -->
+      <div id="ct-charts-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div class="bg-surface-card rounded-lg border border-outline-variant p-3 flex flex-col gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-[11px] font-semibold text-on-surface uppercase tracking-wide">Total Cost Comparison ($)</span>
+            <span class="font-mono text-[10px] text-on-surface-variant">Lower is better</span>
+          </div>
+          <div id="cost-chart-wrap" class="w-full"></div>
+        </div>
+        <div class="bg-surface-card rounded-lg border border-outline-variant p-3 flex flex-col gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-[11px] font-semibold text-on-surface uppercase tracking-wide">Transit &amp; Delay Time (h)</span>
+            <span class="font-mono text-[10px] text-on-surface-variant">Base + Delay</span>
+          </div>
+          <div id="time-chart-wrap" class="w-full"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Floating Bottom Map Legend & Travel Progress Scrubber (1.0x Scale, Pinned to Bottom) -->
+    <div class="absolute bottom-3 left-4 right-4 z-30 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 pointer-events-none">
+      <!-- 4-Route & Semantic Map Legend -->
+      <div class="pointer-events-auto frosted-panel rounded-xl border border-outline-variant px-3.5 py-2 shadow-lg flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div class="flex items-center gap-1.5 pr-2 border-r border-outline-variant">
+          <span class="w-2 h-2 rounded-full bg-hub-blue"></span><span class="font-label text-[11px] font-semibold text-on-surface">Hub</span>
+          <span class="w-2 h-2 rounded-full bg-origin-green ml-1"></span><span class="font-label text-[11px] font-semibold text-on-surface">Start/Hover</span>
+          <span class="w-2 h-2 rounded-full bg-end-indigo ml-1"></span><span class="font-label text-[11px] font-semibold text-on-surface">End</span>
+          <span class="w-2 h-2 rounded-full bg-disruption-red ml-1"></span><span class="font-label text-[11px] font-semibold text-on-surface">Disruption</span>
+        </div>
+
+        <button type="button" data-route-key="planned" class="legend-chip inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface border border-outline-variant font-label text-[11px] font-semibold text-on-surface transition-opacity">
+          <span class="w-3.5 h-0.5 border-t-2 border-dashed border-route-planned"></span>
+          <span>Pre-determined</span>
+        </button>
+        <button type="button" data-route-key="P0" class="legend-chip inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface border border-outline-variant font-label text-[11px] font-semibold text-on-surface transition-opacity">
+          <span class="w-3.5 h-0.5 border-t-2 border-dotted border-route-p0"></span>
+          <span>P0 · Wait</span>
+        </button>
+        <button type="button" data-route-key="P1" class="legend-chip inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface border border-outline-variant font-label text-[11px] font-semibold text-on-surface transition-opacity">
+          <span class="w-3.5 h-0.5 bg-route-p1"></span>
+          <span>P1 · Greedy</span>
+        </button>
+        <button type="button" data-route-key="P2" class="legend-chip inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-primary text-on-primary font-label text-[11px] font-semibold transition-opacity">
+          <span class="w-2.5 h-1 bg-origin-green rounded-full"></span>
+          <span>P2 · Chosen</span>
+        </button>
+      </div>
+
+      <!-- Travel Progress Scrubber (Black Completed + Green Remaining) -->
+      <div class="pointer-events-auto frosted-panel rounded-xl border border-outline-variant px-3.5 py-2 shadow-lg flex items-center gap-2.5 min-w-[300px]">
+        <button type="button" id="btn-play" aria-label="Play or pause travel progress" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-primary text-on-primary transition-transform duration-state-change hover:scale-105 hover:bg-secondary active:scale-[0.98] shrink-0">
+          <span id="play-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">play_arrow</span>
+        </button>
+        <div class="flex-1 flex flex-col gap-0.5">
+          <div class="flex items-center justify-between gap-2 whitespace-nowrap">
+            <span id="scrub-label" class="font-mono text-[11px] text-on-surface whitespace-nowrap">Travel: 0h / 74h</span>
+            <div class="flex items-center gap-2 font-label text-[11px] font-semibold whitespace-nowrap">
+              <span class="inline-flex items-center gap-1 text-on-surface"><span class="w-2 h-0.5 bg-primary inline-block"></span>Done</span>
+              <span class="inline-flex items-center gap-1 text-on-surface"><span class="w-2 h-0.5 bg-origin-green inline-block"></span>To Cover</span>
+            </div>
+          </div>
+          <input id="time-scrubber" type="range" min="0" max="74" step="1" value="0" class="w-full cursor-pointer">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      // =======================================================================
+      // 1. CENTRALIZED CLIENT STATE
+      // =======================================================================
+      const state = {
+        hubs: [],
+        corridors: [],
+        countryPaths: [],
+        shipments: [],
+        interactionMode: "disruption", // "start" | "end" | "disruption"
+        startNodeId: null,
+        endNodeId: null,
+        selectedShipmentId: null,
+        selectedReadyTimeH: 0,
+        simStatusNote: null,
+        panelVisible: true,
+        breakdownVisible: true,
+        targetType: "hub", // "hub" | "corridor"
+        targetId: null,
+        startTimeH: 0,
+        durationH: 48,
+        capacityRemainingPct: 0,
+        timeH: 0,
+        isPlaying: false,
+        playTimer: null,
+        simLoading: false,
+        simComplete: false,
+        hoveredNodeId: null,
+        hoveredEdgeId: null,
+        emphasizedRoute: null,
+        visibleRoutes: { planned: true, P0: true, P1: true, P2: true },
+        routes: { planned: null, P0: null, P1: null, P2: null },
+        comparisonBars: []
+      };
+
+      // Offline fallback dataset (used only if /api/network is unreachable)
+      const FALLBACK_NETWORK = {
+        hubs: [
+          { id: "seaport_12", name: "Tangier Med (MAR) [seaport]", short: "Tangier Med", iso3: "MAR", type: "seaport", lon: -5.50, lat: 35.88, x: 185, y: 85 },
+          { id: "airportn_3", name: "Agadir-Al Massira Airport (MAR) [airport]", short: "Agadir Airport", iso3: "MAR", type: "airport", lon: -9.41, lat: 30.33, x: 120, y: 175 },
+          { id: "hub_cas", name: "Casablanca Port (MAR) [seaport]", short: "Casablanca", iso3: "MAR", type: "seaport", lon: -7.59, lat: 33.60, x: 150, y: 125 },
+          { id: "hub_oud", name: "Oujda Rail Hub (MAR) [rail]", short: "Oujda", iso3: "MAR", type: "rail", lon: -1.91, lat: 34.68, x: 240, y: 105 },
+          { id: "hub_orn", name: "Oran Port (DZA) [seaport]", short: "Oran", iso3: "DZA", type: "seaport", lon: -0.64, lat: 35.70, x: 270, y: 92 },
+          { id: "hub_alg", name: "Algiers Port (DZA) [seaport]", short: "Algiers", iso3: "DZA", type: "seaport", lon: 3.06, lat: 36.75, x: 335, y: 78 },
+          { id: "hub_gha", name: "Ghardaia Hub (DZA) [road]", short: "Ghardaia", iso3: "DZA", type: "road", lon: 3.67, lat: 32.49, x: 345, y: 155 },
+          { id: "hub_tam", name: "Tamanrasset (DZA) [road]", short: "Tamanrasset", iso3: "DZA", type: "road", lon: 5.52, lat: 22.78, x: 375, y: 295 },
+          { id: "hub_biz", name: "Bizerte (TUN) [seaport]", short: "Bizerte", iso3: "TUN", type: "seaport", lon: 9.87, lat: 37.27, x: 455, y: 72 },
+          { id: "hub_sfx", name: "Sfax (TUN) [seaport]", short: "Sfax", iso3: "TUN", type: "seaport", lon: 10.76, lat: 34.74, x: 470, y: 118 },
+          { id: "hub_tip", name: "Tripoli (LBY) [seaport]", short: "Tripoli", iso3: "LBY", type: "seaport", lon: 13.19, lat: 32.88, x: 520, y: 145 },
+          { id: "hub_ben", name: "Benghazi (LBY) [seaport]", short: "Benghazi", iso3: "LBY", type: "seaport", lon: 20.07, lat: 32.11, x: 640, y: 155 },
+          { id: "hub_aly", name: "Alexandria (EGY) [seaport]", short: "Alexandria", iso3: "EGY", type: "seaport", lon: 29.92, lat: 31.20, x: 810, y: 168 },
+          { id: "airportn_158", name: "Cairo Intl (EGY) [airport]", short: "Cairo Intl", iso3: "EGY", type: "airport", lon: 31.40, lat: 30.12, x: 838, y: 185 },
+          { id: "hub_agd", name: "Agadez (NER) [road]", short: "Agadez", iso3: "NER", type: "road", lon: 7.99, lat: 16.97, x: 420, y: 385 },
+          { id: "hub_kan", name: "Kano (NGA) [rail]", short: "Kano", iso3: "NGA", type: "rail", lon: 8.52, lat: 12.00, x: 430, y: 465 },
+          { id: "airportn_44", name: "Lagos Murtala (NGA) [airport]", short: "Lagos Murtala", iso3: "NGA", type: "airport", lon: 3.32, lat: 6.58, x: 340, y: 535 }
+        ],
+        corridors: [
+          { id: "seaport_12|hub_cas|maritime", name: "Tangier Med -> Casablanca [maritime]", from: "seaport_12", to: "hub_cas", mode: "maritime", length_km: 340, free_flow_time_h: 12 },
+          { id: "hub_cas|airportn_3|road", name: "Casablanca -> Agadir Airport [road]", from: "hub_cas", to: "airportn_3", mode: "road", length_km: 460, free_flow_time_h: 8 },
+          { id: "seaport_12|hub_oud|rail", name: "Tangier Med -> Oujda [rail]", from: "seaport_12", to: "hub_oud", mode: "rail", length_km: 510, free_flow_time_h: 9 },
+          { id: "hub_oud|hub_orn|rail", name: "Oujda -> Oran [rail]", from: "hub_oud", to: "hub_orn", mode: "rail", length_km: 210, free_flow_time_h: 4 },
+          { id: "hub_orn|hub_alg|maritime", name: "Oran -> Algiers [maritime]", from: "hub_orn", to: "hub_alg", mode: "maritime", length_km: 390, free_flow_time_h: 13 },
+          { id: "hub_alg|hub_biz|maritime", name: "Algiers -> Bizerte [maritime]", from: "hub_alg", to: "hub_biz", mode: "maritime", length_km: 610, free_flow_time_h: 18 },
+          { id: "hub_biz|hub_sfx|maritime", name: "Bizerte -> Sfax [maritime]", from: "hub_biz", to: "hub_sfx", mode: "maritime", length_km: 320, free_flow_time_h: 11 },
+          { id: "hub_sfx|hub_tip|maritime", name: "Sfax -> Tripoli [maritime]", from: "hub_sfx", to: "hub_tip", mode: "maritime", length_km: 380, free_flow_time_h: 12 },
+          { id: "hub_tip|hub_ben|maritime", name: "Tripoli -> Benghazi [maritime]", from: "hub_tip", to: "hub_ben", mode: "maritime", length_km: 670, free_flow_time_h: 20 },
+          { id: "hub_ben|hub_aly|maritime", name: "Benghazi -> Alexandria [maritime]", from: "hub_ben", to: "hub_aly", mode: "maritime", length_km: 980, free_flow_time_h: 28 },
+          { id: "hub_aly|airportn_158|iww", name: "Alexandria -> Cairo Intl [iww]", from: "hub_aly", to: "airportn_158", mode: "iww", length_km: 210, free_flow_time_h: 7 },
+          { id: "hub_alg|hub_gha|road", name: "Algiers -> Ghardaia [road]", from: "hub_alg", to: "hub_gha", mode: "road", length_km: 600, free_flow_time_h: 10 },
+          { id: "hub_gha|hub_tam|road", name: "Ghardaia -> Tamanrasset [road]", from: "hub_gha", to: "hub_tam", mode: "road", length_km: 1360, free_flow_time_h: 22 },
+          { id: "hub_tam|hub_agd|road", name: "Tamanrasset -> Agadez [road]", from: "hub_tam", to: "hub_agd", mode: "road", length_km: 940, free_flow_time_h: 18 },
+          { id: "hub_agd|hub_kan|road", name: "Agadez -> Kano [road]", from: "hub_agd", to: "hub_kan", mode: "road", length_km: 680, free_flow_time_h: 12 },
+          { id: "hub_kan|airportn_44|rail", name: "Kano -> Lagos Murtala [rail]", from: "hub_kan", to: "airportn_44", mode: "rail", length_km: 970, free_flow_time_h: 16 },
+          { id: "airportn_158|airportn_44|air", name: "Cairo Intl -> Lagos Murtala [air]", from: "airportn_158", to: "airportn_44", mode: "air", length_km: 3434.8, free_flow_time_h: 4.4 }
+        ],
+        country_paths: [
+          { iso3: "MAR", d: "M 105,130 L 185,75 L 245,105 L 220,165 L 135,205 L 95,180 Z", labelX: 165, labelY: 145 },
+          { iso3: "DZA", d: "M 245,105 L 420,75 L 445,175 L 415,310 L 315,320 L 220,240 L 220,165 Z", labelX: 335, labelY: 205 },
+          { iso3: "TUN", d: "M 420,75 L 480,68 L 490,145 L 445,175 Z", labelX: 460, labelY: 115 },
+          { iso3: "LBY", d: "M 490,145 L 655,135 L 705,165 L 705,310 L 545,325 L 445,270 L 445,175 Z", labelX: 575, labelY: 225 },
+          { iso3: "EGY", d: "M 705,165 L 870,160 L 900,245 L 885,330 L 705,310 Z", labelX: 795, labelY: 245 },
+          { iso3: "NER", d: "M 315,320 L 445,270 L 545,325 L 540,425 L 385,435 L 315,395 Z", labelX: 430, labelY: 365 },
+          { iso3: "NGA", d: "M 315,395 L 385,435 L 515,425 L 520,550 L 330,550 L 295,465 Z", labelX: 410, labelY: 490 }
+        ]
+      };
+
+      const FALLBACK_SHIPMENTS = [
+        {
+          id: "SHP_0001",
+          origin: "seaport_12",
+          dest: "airportn_158",
+          status: "Delivered",
+          plannedMode: "Maritime -> IWW",
+          reroutedMode: "Maritime -> IWW",
+          rerouted: false,
+          delayH: 0.0,
+          cost: 195000,
+          totalHours: 74,
+          plannedPath: ["seaport_12", "hub_oud", "hub_orn", "hub_alg", "hub_biz", "hub_sfx", "hub_tip", "hub_ben", "hub_aly", "airportn_158"],
+          path: ["seaport_12", "hub_oud", "hub_orn", "hub_alg", "hub_biz", "hub_sfx", "hub_tip", "hub_ben", "hub_aly", "airportn_158"]
+        },
+        {
+          id: "SHP_0042",
+          origin: "hub_alg",
+          dest: "airportn_44",
+          status: "Delivered",
+          plannedMode: "Road -> Rail",
+          reroutedMode: "Road -> Rail",
+          rerouted: false,
+          delayH: 0.0,
+          cost: 142800,
+          totalHours: 78,
+          plannedPath: ["hub_alg", "hub_gha", "hub_tam", "hub_agd", "hub_kan", "airportn_44"],
+          path: ["hub_alg", "hub_gha", "hub_tam", "hub_agd", "hub_kan", "airportn_44"]
+        }
+      ];
+
+      // =======================================================================
+      // 2. LEAFLET + SVG FALLBACK MAP ENGINE
+      // =======================================================================
+      let leafletMap = null;
+      let useLeaflet = false;
+      const leafletEdgeLines = {};
+      const leafletHubMarkers = {};
+      const leafletLayers = {
+        corridors: null,
+        disruption: null,
+        routes: null,
+        travel: null,
+        hubs: null,
+        hover: null
+      };
+
+      function getHub(id) {
+        return state.hubs.find(h => h.id === id);
+      }
+      function getCorridor(id) {
+        return state.corridors.find(c => c.id === id);
+      }
+
+      const AFRICA_POLYGON_LATLNG = [
+        [35.92, -5.85], [35.90, -5.30], [35.30, -2.90], [36.10, -0.60],
+        [36.90, 3.05], [37.35, 9.85], [37.10, 11.05], [35.80, 11.10],
+        [33.80, 11.20], [33.10, 13.20], [31.50, 15.80], [31.20, 19.80],
+        [32.45, 20.10], [32.30, 25.10], [31.60, 29.90], [31.30, 32.35],
+        [29.90, 32.55], [27.50, 34.00], [22.00, 36.85], [15.60, 39.50],
+        [12.60, 43.30], [11.50, 48.00], [11.85, 51.40], [5.00, 48.50],
+        [2.00, 45.35], [-4.05, 39.70], [-6.80, 39.30], [-15.00, 40.80],
+        [-26.00, 32.65], [-29.90, 31.05], [-34.00, 25.60], [-34.85, 20.00],
+        [-33.90, 18.35], [-22.90, 14.40], [-12.50, 13.35], [-6.00, 12.25],
+        [0.40, 9.35], [4.00, 9.65], [4.30, 6.20], [6.40, 3.35],
+        [5.50, -0.20], [5.25, -4.00], [4.35, -7.70], [6.30, -10.80],
+        [8.50, -13.25], [14.70, -17.55], [18.10, -16.05], [20.80, -17.05],
+        [23.70, -15.95], [30.40, -9.65], [33.60, -7.65], [35.92, -5.85]
+      ];
+
+      function activateLocalAfricaFallback() {
+        const container = document.getElementById("leaflet-map");
+        const fallbackWrap = document.getElementById("svg-fallback-wrap");
+        const badge = document.getElementById("local-map-badge");
+        useLeaflet = false;
+        if (container) container.style.display = "none";
+        if (fallbackWrap) fallbackWrap.style.display = "flex";
+        if (badge) badge.classList.remove("hidden");
+        renderMapAll();
+      }
+
+      function initMapEngine() {
+        const container = document.getElementById("leaflet-map");
+        const fallbackWrap = document.getElementById("svg-fallback-wrap");
+        if (typeof L !== "undefined" && container && navigator.onLine !== false) {
+          try {
+            leafletMap = L.map("leaflet-map", {
+              center: [16.5, 17.0],
+              zoom: 3.5,
+              zoomSnap: 0.25,
+              minZoom: 3,
+              zoomControl: false,
+              attributionControl: true
+            });
+            leafletMap.fitBounds([[37.5, -18.0], [-35.5, 52.0]], {
+              paddingTopLeft: [24, 68],
+              paddingBottomRight: [350, 72],
+              animate: false
+            });
+            L.control.zoom({ position: "bottomright" }).addTo(leafletMap);
+
+            // Mask out all non-African continents above tilePane (200) and below overlayPane (400)
+            const maskPane = leafletMap.createPane("africaMaskPane");
+            maskPane.style.zIndex = 250;
+            maskPane.style.pointerEvents = "none";
+            const worldRing = [[85, -180], [85, 180], [-85, 180], [-85, -180]];
+            L.polygon([worldRing, AFRICA_POLYGON_LATLNG], {
+              pane: "africaMaskPane",
+              color: "#d2d2d7",
+              weight: 1.5,
+              fillColor: "#f5f5f7",
+              fillOpacity: 1,
+              interactive: false
+            }).addTo(leafletMap);
+
+            let anyTileLoaded = false;
+            let tileErrors = 0;
+            const tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+              maxZoom: 18,
+              attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            });
+            tileLayer.on("tileload", () => {
+              anyTileLoaded = true;
+            });
+            tileLayer.on("tileerror", () => {
+              tileErrors += 1;
+              if (useLeaflet && !anyTileLoaded && tileErrors >= 3) {
+                activateLocalAfricaFallback();
+              }
+            });
+            tileLayer.addTo(leafletMap);
+
+            setTimeout(() => {
+              if (useLeaflet && !anyTileLoaded) {
+                activateLocalAfricaFallback();
+              }
+            }, 6000);
+
+            leafletLayers.corridors = L.layerGroup().addTo(leafletMap);
+            leafletLayers.disruption = L.layerGroup().addTo(leafletMap);
+            leafletLayers.routes = L.layerGroup().addTo(leafletMap);
+            leafletLayers.travel = L.layerGroup().addTo(leafletMap);
+            leafletLayers.hubs = L.layerGroup().addTo(leafletMap);
+            leafletLayers.hover = L.layerGroup().addTo(leafletMap);
+
+            useLeaflet = true;
+            fallbackWrap.style.display = "none";
+            container.style.display = "";
+            window.addEventListener("resize", () => {
+              if (leafletMap) leafletMap.invalidateSize();
+            });
+            setTimeout(() => {
+              if (leafletMap) leafletMap.invalidateSize();
+            }, 100);
+            return;
+          } catch (_) {
+            useLeaflet = false;
+          }
+        }
+        activateLocalAfricaFallback();
+      }
+
+      // =======================================================================
+      // 3. TOOLTIP & SEMANTIC INTERACTION CALLBACKS
+      // =======================================================================
+      const tooltipEl = document.getElementById("map-tooltip");
+      const tooltipTitleEl = document.getElementById("map-tooltip-title");
+      const tooltipSubEl = document.getElementById("map-tooltip-sub");
+
+      function showTooltip(title, sub, evt) {
+        tooltipTitleEl.textContent = title;
+        tooltipSubEl.textContent = sub || "";
+        tooltipEl.classList.remove("hidden");
+        if (evt) {
+          const x = (evt.clientX || (evt.originalEvent && evt.originalEvent.clientX) || 200) + 14;
+          const y = (evt.clientY || (evt.originalEvent && evt.originalEvent.clientY) || 200) - 12;
+          tooltipEl.style.left = Math.min(window.innerWidth - 260, x) + "px";
+          tooltipEl.style.top = Math.max(12, y) + "px";
+        }
+      }
+
+      function hideTooltip() {
+        tooltipEl.classList.add("hidden");
+      }
+
+      function leafletHubStyle(h) {
+        const hoveredCor = state.hoveredEdgeId ? getCorridor(state.hoveredEdgeId) : null;
+        const onRoute = state.routes.planned && Array.isArray(state.routes.planned.path) && state.routes.planned.path.includes(h.id);
+        let fill = "#0071e3";
+        let radius = onRoute ? 6.5 : 5;
+        let border = onRoute ? "#1d1d1f" : "#ffffff";
+        if (state.targetType === "hub" && state.targetId === h.id) { fill = "#ff3b30"; radius = 8; border = "#ffffff"; }
+        else if (state.hoveredNodeId === h.id) { fill = "#16a34a"; radius = 8; border = "#ffffff"; }
+        else if (hoveredCor && (hoveredCor.from === h.id || hoveredCor.to === h.id)) { fill = "#1d1d1f"; radius = 7.5; border = "#ffffff"; }
+        else if (state.startNodeId === h.id) { fill = "#16a34a"; radius = 8; border = "#ffffff"; }
+        else if (state.endNodeId === h.id) { fill = "#0e7490"; radius = 8; border = "#ffffff"; }
+        return { radius, fill, border };
+      }
+
+      function applyLeafletHubStyle(hubId) {
+        const marker = leafletHubMarkers[hubId];
+        const hub = getHub(hubId);
+        if (!marker || !hub) return;
+        const s = leafletHubStyle(hub);
+        marker.setStyle({ radius: s.radius, color: s.border || "#ffffff", weight: 1.8, fillColor: s.fill, fillOpacity: 1 });
+      }
+
+      function applyLeafletEdgeStyle(corridorId) {
+        const line = leafletEdgeLines[corridorId];
+        const c = getCorridor(corridorId);
+        if (!line || !c) return;
+        const isHovered = state.hoveredEdgeId === c.id;
+        const isSelected = state.targetType === "corridor" && state.targetId === c.id;
+        line.setStyle({
+          color: isHovered ? "#1d1d1f" : isSelected ? "#0071e3" : "#9ca3af",
+          weight: isHovered ? 3.5 : isSelected ? 3.5 : 1.2,
+          opacity: isHovered ? 1.0 : isSelected ? 0.95 : 0.55
+        });
+        if (isHovered) line.bringToFront();
+      }
+
+      function onNodeHover(hubId, isEnter, evt) {
+        const prevHubId = state.hoveredNodeId;
+        state.hoveredNodeId = isEnter ? hubId : null;
+        const hub = getHub(hubId);
+        if (isEnter && hub) {
+          showTooltip(hub.name, `${hub.iso3} · ${hub.type.toUpperCase()}`, evt);
+        } else {
+          hideTooltip();
+        }
+        if (useLeaflet) {
+          if (prevHubId && prevHubId !== hubId) applyLeafletHubStyle(prevHubId);
+          applyLeafletHubStyle(hubId);
+        } else {
+          renderHubsAndHover();
+        }
+      }
+
+      function onEdgeHover(corridorId, isEnter, evt) {
+        const prevCor = state.hoveredEdgeId ? getCorridor(state.hoveredEdgeId) : null;
+        state.hoveredEdgeId = isEnter ? corridorId : null;
+        const cor = getCorridor(corridorId);
+        if (isEnter && cor) {
+          const fromHub = getHub(cor.from);
+          const toHub = getHub(cor.to);
+          const label = `${fromHub ? fromHub.short : cor.from} ↔ ${toHub ? toHub.short : cor.to}`;
+          showTooltip(label, `[${cor.mode}] · ${Math.round(cor.length_km || 0)} km`, evt);
+        } else {
+          hideTooltip();
+        }
+        if (useLeaflet) {
+          if (prevCor) { applyLeafletEdgeStyle(prevCor.id); applyLeafletHubStyle(prevCor.from); applyLeafletHubStyle(prevCor.to); }
+          if (cor) { applyLeafletEdgeStyle(cor.id); applyLeafletHubStyle(cor.from); applyLeafletHubStyle(cor.to); }
+        } else {
+          renderCorridorsAndHover();
+          renderHubsAndHover();
+        }
+      }
+
+      function setStartTimeSlider(h) {
+        const clamped = Math.min(504, Math.max(0, Math.round(Number(h) || 0)));
+        state.startTimeH = clamped;
+        const sl = document.getElementById("slider-start");
+        const vl = document.getElementById("val-start");
+        if (sl) sl.value = clamped;
+        if (vl) vl.textContent = `${clamped} h`;
+      }
+
+      function alignStartTimeToActiveRoute() {
+        const baseReady = Number(state.selectedReadyTimeH) || 0;
+        const path = state.routes.planned && Array.isArray(state.routes.planned.path)
+          ? state.routes.planned.path
+          : [];
+        const arrH = state.routes.planned && Array.isArray(state.routes.planned.hubArrivalHours)
+          ? state.routes.planned.hubArrivalHours
+          : null;
+        if (!path.length || !state.targetId) {
+          setStartTimeSlider(baseReady);
+          return;
+        }
+        // Walk planned path to find when the shipment reaches the selected disruption target
+        let elapsed = 0;
+        for (let i = 0; i < path.length; i++) {
+          const atHubH = arrH && Number.isFinite(arrH[i]) ? arrH[i] : elapsed;
+          if (state.targetType === "hub" && path[i] === state.targetId) {
+            setStartTimeSlider(baseReady + atHubH);
+            return;
+          }
+          if (i < path.length - 1) {
+            const u = path[i];
+            const v = path[i + 1];
+            const edgeMatch = state.corridors.find(
+              c => (c.from === u && c.to === v) || (c.from === v && c.to === u)
+            );
+            if (state.targetType === "corridor" && edgeMatch && edgeMatch.id === state.targetId) {
+              setStartTimeSlider(baseReady + atHubH);
+              return;
+            }
+            elapsed += edgeMatch ? (Number(edgeMatch.free_flow_time_h) || 6) : 6;
+          }
+        }
+        setStartTimeSlider(baseReady);
+      }
+
+      function setPickMode(mode) {
+        state.interactionMode = mode;
+        document.querySelectorAll(".pick-mode-btn").forEach(b => {
+          if (b.getAttribute("data-pick-mode") === mode) {
+            b.classList.add("bg-surface-card", "text-on-surface", "shadow-sm");
+            b.classList.remove("text-secondary");
+          } else {
+            b.classList.remove("bg-surface-card", "text-on-surface", "shadow-sm");
+            b.classList.add("text-secondary");
+          }
+        });
+        const scriptedWrap = document.getElementById("scripted-presets-wrap");
+        if (scriptedWrap) {
+          scriptedWrap.classList.toggle("hidden", mode !== "scripted");
+        }
+      }
+
+      function onNodeClick(hubId) {
+        if (state.interactionMode === "start") {
+          // Ignore clicking the current End hub as the new Start (would make Start == End).
+          if (hubId !== state.endNodeId) {
+            state.startNodeId = hubId;
+            resolveODShipmentOrShortestPath();
+            setPickMode("end");
+          }
+        } else if (state.interactionMode === "end") {
+          // Ignore clicking the current Start hub as the End (would make Start == End).
+          if (hubId !== state.startNodeId) {
+            state.endNodeId = hubId;
+            resolveODShipmentOrShortestPath();
+            setPickMode("disruption");
+          }
+        } else {
+          state.targetType = "hub";
+          state.targetId = hubId;
+          syncTargetUI();
+          alignStartTimeToActiveRoute();
+        }
+        renderMapAll();
+      }
+
+      function onEdgeClick(corridorId) {
+        let resolvedId = corridorId;
+        const clicked = getCorridor(corridorId);
+        const pl = state.routes.planned;
+        // If multiple parallel modes share this hub pair, prefer the mode used by the active route
+        if (clicked && pl && Array.isArray(pl.path) && Array.isArray(pl.modes)) {
+          for (let i = 0; i < pl.modes.length && i + 1 < pl.path.length; i++) {
+            const u = pl.path[i], v = pl.path[i + 1], m = pl.modes[i];
+            if ((u === clicked.from && v === clicked.to) || (u === clicked.to && v === clicked.from)) {
+              const exact = state.corridors.find(
+                c => c.mode === m && ((c.from === u && c.to === v) || (c.from === v && c.to === u))
+              );
+              if (exact) resolvedId = exact.id;
+              break;
+            }
+          }
+        }
+        state.targetType = "corridor";
+        state.targetId = resolvedId;
+        syncTargetUI();
+        alignStartTimeToActiveRoute();
+        renderMapAll();
+      }
+
+      function toggleDisruptionPanel(force) {
+        state.panelVisible = typeof force === "boolean" ? force : !state.panelVisible;
+        const panel = document.getElementById("disruption-panel");
+        const dotDisruption = document.getElementById("nav-dot-disruption");
+        if (panel) panel.style.display = state.panelVisible ? "flex" : "none";
+        if (dotDisruption) {
+          dotDisruption.className = state.panelVisible ? "w-2 h-2 rounded-full bg-primary" : "w-2 h-2 rounded-full bg-outline-variant";
+        }
+      }
+
+      function toggleBreakdownCard(force) {
+        state.breakdownVisible = typeof force === "boolean" ? force : !state.breakdownVisible;
+        const breakdown = document.getElementById("results-breakdown");
+        const dotBreakdown = document.getElementById("nav-dot-breakdown");
+        if (breakdown) breakdown.style.display = state.breakdownVisible ? "flex" : "none";
+        if (dotBreakdown) {
+          dotBreakdown.className = state.breakdownVisible ? "w-2 h-2 rounded-full bg-primary" : "w-2 h-2 rounded-full bg-outline-variant";
+        }
+      }
+
+      function onTimeScrub(newTimeH) {
+        state.timeH = Number(newTimeH);
+        const activeRoute = state.routes.P2 || state.routes.planned;
+        const total = activeRoute ? activeRoute.timeH : 74;
+        document.getElementById("scrub-label").textContent = `Travel: ${state.timeH}h / ${total}h`;
+        renderTravelOverlay();
+      }
+
+      function onSelectRouteVisibility(routeKey, isHover, isEnter) {
+        if (isHover) {
+          state.emphasizedRoute = isEnter ? routeKey : null;
+        } else {
+          state.visibleRoutes[routeKey] = !state.visibleRoutes[routeKey];
+          document.querySelectorAll(".legend-chip").forEach(chip => {
+            const k = chip.getAttribute("data-route-key");
+            chip.style.opacity = state.visibleRoutes[k] ? "1" : "0.4";
+          });
+        }
+        renderRoutesLayer();
+      }
+
+      // =======================================================================
+      // 4. OD MATCHING & CLIENT DIJKSTRA SHORTEST PATH
+      // =======================================================================
+      function computeShortestPath(startId, endId) {
+        if (!startId || !endId || startId === endId) return null;
+        const dist = {};
+        const prev = {};
+        const unvisited = new Set(state.hubs.map(h => h.id));
+        state.hubs.forEach(h => { dist[h.id] = Infinity; });
+        dist[startId] = 0;
+
+        while (unvisited.size > 0) {
+          let u = null;
+          let best = Infinity;
+          unvisited.forEach(id => {
+            if (dist[id] < best) { best = dist[id]; u = id; }
+          });
+          if (!u || best === Infinity || u === endId) break;
+          unvisited.delete(u);
+
+          state.corridors.forEach(c => {
+            let v = null;
+            if (c.from === u) v = c.to;
+            else if (c.to === u) v = c.from;
+            if (v && unvisited.has(v)) {
+              const alt = dist[u] + (c.free_flow_time_h || 10);
+              if (alt < dist[v]) {
+                dist[v] = alt;
+                prev[v] = u;
+              }
+            }
+          });
+        }
+
+        if (dist[endId] === Infinity) return null;
+        const path = [];
+        let cur = endId;
+        while (cur) {
+          path.unshift(cur);
+          cur = prev[cur];
+        }
+        return { path, timeH: Math.round(dist[endId]) };
+      }
+
+      async function resolveODShipmentOrShortestPath() {
+        const sHub = getHub(state.startNodeId);
+        const eHub = getHub(state.endNodeId);
+        document.getElementById("od-badge").textContent =
+          (sHub ? sHub.short : "?") + " → " + (eHub ? eHub.short : "?");
+
+        if (!state.startNodeId || !state.endNodeId || state.startNodeId === state.endNodeId) return;
+
+        const match = state.shipments.find(s => s.origin === state.startNodeId && s.dest === state.endNodeId);
+        if (match) {
+          state.selectedShipmentId = match.id;
+          document.getElementById("shipment-select").value = match.id;
+          bindBaselineShipment(match);
+          renderMapAll();
+          return;
+        }
+
+        // Fetch exact server-planned multimodal route so the drawn path matches
+        // what POST /api/simulate evaluates as CUSTOM_OD.
+        let serverRoute = null;
+        try {
+          const qs = `origin=${encodeURIComponent(state.startNodeId)}&dest=${encodeURIComponent(state.endNodeId)}`;
+          const res = await fetch(`/api/route?${qs}`);
+          if (res.ok) serverRoute = await res.json();
+        } catch (_) {}
+
+        const sp = serverRoute || computeShortestPath(state.startNodeId, state.endNodeId);
+        if (sp) {
+          const totalH = sp.totalHours || sp.timeH || 48;
+          state.routes.planned = {
+            path: sp.path,
+            modes: sp.modes || null,
+            cost: sp.cost || totalH * 2100,
+            timeH: totalH,
+            delayH: 0,
+            mode: sp.mode || "Shortest Multimodal Path",
+            hubArrivalHours: sp.hubArrivalHours || null
+          };
+          state.routes.P2 = { ...state.routes.planned };
+          state.routes.P0 = { ...state.routes.planned, kpi: { late: 0, overloads: 0, infeasible: 0 } };
+          state.routes.P1 = { ...state.routes.planned, kpi: { late: 0, overloads: 0, infeasible: 0 } };
+          state.simComplete = false;
+          state.selectedShipmentId = null;
+          state.selectedReadyTimeH = 0;
+          state.simStatusNote = null;
+          const shpSel = document.getElementById("shipment-select");
+          if (shpSel) shpSel.value = "";
+          enableRouteControls();
+          const scrubber = document.getElementById("time-scrubber");
+          scrubber.max = totalH;
+          stopPlayback();
+          state.timeH = 0;
+          scrubber.value = 0;
+          onTimeScrub(0);
+          if (state.targetId) alignStartTimeToActiveRoute();
+          renderMapAll();
+          renderBreakdown();
+        }
+      }
+
+      function enableRouteControls() {
+        const scrub = document.getElementById("time-scrubber");
+        const play = document.getElementById("btn-play");
+        if (scrub) scrub.disabled = false;
+        if (play) play.disabled = false;
+      }
+
+      function bindBaselineShipment(shp) {
+        if (!shp) return;
+        state.simComplete = false;
+        state.selectedShipmentId = shp.id;
+        state.selectedReadyTimeH = Number(shp.readyTimeH) || 0;
+        state.simStatusNote = null;
+        state.startNodeId = shp.origin;
+        state.endNodeId = shp.dest;
+        const sHub = getHub(shp.origin);
+        const eHub = getHub(shp.dest);
+        document.getElementById("od-badge").textContent =
+          (sHub ? sHub.short : shp.origin) + " → " + (eHub ? eHub.short : shp.dest);
+
+        state.routes.planned = {
+          path: shp.plannedPath || shp.path,
+          modes: shp.plannedModes || null,
+          cost: shp.cost || 18420,
+          timeH: shp.totalHours || 74,
+          delayH: 0,
+          mode: shp.plannedMode || "Multimodal",
+          hubArrivalHours: shp.hubArrivalHours || null
+        };
+        // Baseline preview: until a real simulation runs, every policy shows the
+        // planned route at planned cost/time (no fabricated preview numbers).
+        const preview = () => ({
+          path: state.routes.planned.path,
+          cost: state.routes.planned.cost,
+          timeH: state.routes.planned.timeH,
+          delayH: 0,
+          kpi: { late: 0, overloads: 0, infeasible: 0 },
+          costsTable: []
+        });
+        state.routes.P0 = preview();
+        state.routes.P1 = preview();
+        state.routes.P2 = preview();
+
+        const scrubber = document.getElementById("time-scrubber");
+        scrubber.max = state.routes.planned.timeH;
+        stopPlayback();
+        state.timeH = 0;
+        scrubber.value = 0;
+        enableRouteControls();
+        alignStartTimeToActiveRoute();
+        onTimeScrub(0);
+        renderBreakdown();
+      }
+
+      // =======================================================================
+      // 5. SIMULATION (LIVE POST /api/simulate + 4-ROUTE BREAKDOWN)
+      // =======================================================================
+      async function postPolicySim(policy) {
+        const payload = {
+          targetType: state.targetType,
+          targetId: state.targetId,
+          startTimeH: state.startTimeH,
+          durationH: state.durationH,
+          capacityRemainingPct: state.capacityRemainingPct,
+          policy,
+          selectedShipmentId: state.selectedShipmentId || null,
+          originHub: state.startNodeId || null,
+          destHub: state.endNodeId || null
+        };
+        try {
+          const res = await fetch("/api/simulate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (res.ok) return await res.json();
+        } catch (_) {
+          // Offline / static canvas fallback
+        }
+        return null;
+      }
+
+      function buildFallbackSim(policy) {
+        const sev = (100 - state.capacityRemainingPct) / 100;
+        const dur = state.durationH / 48;
+        const basePath = state.routes.planned ? state.routes.planned.path : ["seaport_12", "hub_oud", "hub_orn", "hub_alg", "hub_biz", "hub_sfx", "hub_tip", "hub_ben", "hub_aly", "airportn_158"];
+        const baseTime = state.routes.planned ? state.routes.planned.timeH : 74;
+
+        // Keep the planned path: invented detour hub ids do not exist in the real
+        // network and would render as broken jumps between wrong points.
+        let path = [...basePath];
+
+        const p0Delay = Math.round(294.2 * dur * sev * 10) / 10;
+        const p1Delay = Math.round(28.4 * dur * sev * 10) / 10;
+        const p2Delay = Math.round(4.8 * dur * sev * 10) / 10;
+
+        const kpi = [
+          { policy: "P0 (Do Nothing)", late: Math.round(34 * sev), delay: p0Delay, overloads: 0, infeasible: 0, costBase: 412000 },
+          { policy: "P1 (Greedy)", late: Math.round(7 * sev), delay: p1Delay, overloads: Math.round(16 * sev), infeasible: 1, costBase: 258400 },
+          { policy: "P2 (Capacity-Aware)", late: Math.round(2 * sev), delay: p2Delay, overloads: 0, infeasible: 0, costBase: 222600 }
+        ];
+
+        const costsMap = {
+          P0: [
+            { label: "Linehaul Freight", low: 142000, base: 168400, high: 198000 },
+            { label: "Transfer Handling", low: 21400, base: 26800, high: 33200 },
+            { label: "Delay Holding", low: 84000, base: 112000, high: 148000 },
+            { label: "Expedite Premium", low: 0, base: 0, high: 0 },
+            { label: "SLA Penalty", low: 68000, base: 104800, high: 142000 },
+            { label: "Total Scenario Cost", low: 315400, base: 412000, high: 521200, bold: true },
+            { label: "Net Saving vs. P0", low: 0, base: 0, high: 0, bold: true }
+          ],
+          P1: [
+            { label: "Linehaul Freight", low: 152000, base: 179200, high: 211000 },
+            { label: "Transfer Handling", low: 24000, base: 29400, high: 36100 },
+            { label: "Delay Holding", low: 14200, base: 18600, high: 24000 },
+            { label: "Expedite Premium", low: 11800, base: 15400, high: 20100 },
+            { label: "SLA Penalty", low: 11500, base: 15800, high: 21400 },
+            { label: "Total Scenario Cost", low: 213500, base: 258400, high: 312600, bold: true },
+            { label: "Net Saving vs. P0", low: 101900, base: 153600, high: 208600, bold: true }
+          ],
+          P2: [
+            { label: "Linehaul Freight", low: 142000, base: 168400, high: 198000 },
+            { label: "Transfer Handling", low: 21400, base: 26800, high: 33200 },
+            { label: "Delay Holding", low: 4200, base: 5800, high: 8100 },
+            { label: "Expedite Premium", low: 12400, base: 16200, high: 21500 },
+            { label: "SLA Penalty", low: 3800, base: 5400, high: 7900 },
+            { label: "Total Scenario Cost", low: 183800, base: 222600, high: 268700, bold: true },
+            { label: "Net Saving vs. P0", low: 131600, base: 189400, high: 252500, bold: true }
+          ]
+        };
+
+        return {
+          policy,
+          kpi,
+          costs: costsMap[policy],
+          comparisonBars: [
+            { label: "Expected (Plan)", delayH: 0.0, costUsd: 195000 },
+            { label: "Actual (P0)", delayH: p0Delay, costUsd: 412000 },
+            { label: "Actual (P1)", delayH: p1Delay, costUsd: 258400 },
+            { label: "Actual (P2)", delayH: p2Delay, costUsd: 222600 }
+          ],
+          shipments: [{
+            id: state.selectedShipmentId || "SHP_0001",
+            path,
+            plannedPath: basePath,
+            delayH: policy === "P0" ? 48.0 * dur * sev : policy === "P1" ? 11.4 * dur * sev : 3.2 * dur * sev,
+            totalHours: Math.round(baseTime + (policy === "P0" ? 48 * dur * sev : policy === "P1" ? 11 : 3))
+          }]
+        };
+      }
+
+      async function onRunSimulation() {
+        if (!state.targetId) {
+          const sel = document.getElementById("target-select");
+          if (sel) sel.focus();
+          return;
+        }
+        // Snapshot the user's selections: injecting must never change them.
+        const selBefore = {
+          startNodeId: state.startNodeId,
+          endNodeId: state.endNodeId,
+          targetId: state.targetId,
+          targetType: state.targetType,
+          selectedShipmentId: state.selectedShipmentId
+        };
+        state.simLoading = true;
+        const btn = document.getElementById("btn-simulate");
+        const btnText = document.getElementById("btn-simulate-text");
+        btn.disabled = true;
+        btnText.textContent = "Simulating P0, P1, P2...";
+
+        // Single backend call now returns all 3 policies + per-route selectedRoutes
+        const rawP2 = await postPolicySim("P2");
+        const resP2 = rawP2 || buildFallbackSim("P2");
+
+        const bars = resP2.comparisonBars || [];
+        state.comparisonBars = bars;
+
+        const prevPlanned = state.routes.planned;
+        const sr = resP2.selectedRoutes || null;
+
+        if (sr && sr.planned && sr.P0 && sr.P1 && sr.P2) {
+          state.routes.planned = {
+            path: sr.planned.path || (prevPlanned ? prevPlanned.path : []),
+            cost: sr.planned.cost ?? (prevPlanned ? prevPlanned.cost : 0),
+            timeH: sr.planned.timeH ?? (prevPlanned ? prevPlanned.timeH : 74),
+            delayH: 0,
+            mode: sr.planned.mode || "Baseline Plan"
+          };
+          state.routes.P0 = {
+            path: sr.P0.path || state.routes.planned.path,
+            cost: sr.P0.cost ?? state.routes.planned.cost,
+            timeH: sr.P0.timeH ?? state.routes.planned.timeH,
+            delayH: sr.P0.delayH ?? 0,
+            mode: sr.P0.mode || state.routes.planned.mode,
+            rerouted: Boolean(sr.P0.rerouted),
+            kpi: sr.P0.kpi || (resP2.kpi ? resP2.kpi[0] : {}),
+            costsTable: resP2.costs || []
+          };
+          state.routes.P1 = {
+            path: sr.P1.path || state.routes.planned.path,
+            cost: sr.P1.cost ?? state.routes.planned.cost,
+            timeH: sr.P1.timeH ?? state.routes.planned.timeH,
+            delayH: sr.P1.delayH ?? 0,
+            mode: sr.P1.mode || state.routes.planned.mode,
+            rerouted: Boolean(sr.P1.rerouted),
+            kpi: sr.P1.kpi || (resP2.kpi ? resP2.kpi[1] : {}),
+            costsTable: resP2.costs || []
+          };
+          state.routes.P2 = {
+            path: sr.P2.path || state.routes.planned.path,
+            cost: sr.P2.cost ?? state.routes.planned.cost,
+            timeH: sr.P2.timeH ?? state.routes.planned.timeH,
+            delayH: sr.P2.delayH ?? 0,
+            mode: sr.P2.mode || state.routes.planned.mode,
+            rerouted: Boolean(sr.P2.rerouted),
+            kpi: sr.P2.kpi || (resP2.kpi ? resP2.kpi[2] : {}),
+            costsTable: resP2.costs || []
+          };
+          const anyRouteChanged = Boolean(sr.P1.rerouted || sr.P2.rerouted);
+          const anyDelay = (sr.P0.delayH ?? 0) > 0 || (sr.P1.delayH ?? 0) > 0 || (sr.P2.delayH ?? 0) > 0;
+          if (resP2.selectedAffected || anyRouteChanged || anyDelay) {
+            state.simStatusNote = anyRouteChanged ? "Route Rerouted" : "Route Impacted";
+          } else {
+            const aff = resP2.affectedCount ?? 0;
+            state.simStatusNote = aff > 0
+              ? `Route Unaffected · ${aff} Network Hit`
+              : "Target Not on Active Route";
+          }
+        } else {
+          // No route/OD selected: show network-level P0/P1/P2 comparison
+          const k0 = (resP2.kpi && resP2.kpi[0]) || {};
+          const k1 = (resP2.kpi && resP2.kpi[1]) || {};
+          const k2 = (resP2.kpi && resP2.kpi[2]) || {};
+          const plannedPath = prevPlanned ? prevPlanned.path : [];
+          const plannedTimeH = prevPlanned ? prevPlanned.timeH : 74;
+          state.routes.planned = {
+            path: plannedPath,
+            cost: (bars[0] && bars[0].costUsd) ?? 0,
+            timeH: plannedTimeH,
+            delayH: 0,
+            mode: "Network Plan"
+          };
+          state.routes.P0 = {
+            path: plannedPath,
+            cost: k0.costBase ?? 0,
+            timeH: plannedTimeH + Math.round(k0.delay ?? 0),
+            delayH: k0.delay ?? 0,
+            kpi: k0,
+            costsTable: []
+          };
+          state.routes.P1 = {
+            path: plannedPath,
+            cost: k1.costBase ?? 0,
+            timeH: plannedTimeH + Math.round(k1.delay ?? 0),
+            delayH: k1.delay ?? 0,
+            kpi: k1,
+            costsTable: []
+          };
+          state.routes.P2 = {
+            path: plannedPath,
+            cost: k2.costBase ?? 0,
+            timeH: plannedTimeH + Math.round(k2.delay ?? 0),
+            delayH: k2.delay ?? 0,
+            kpi: k2,
+            costsTable: resP2.costs || []
+          };
+          state.simStatusNote = `Network Impact (${resP2.affectedCount ?? 0} affected)`;
+        }
+
+        enableRouteControls();
+
+        state.simLoading = false;
+        state.simComplete = true;
+        btn.disabled = false;
+        btnText.textContent = "Inject Disruption & Simulate";
+
+        const scrubber = document.getElementById("time-scrubber");
+        scrubber.max = state.routes.P2.timeH;
+        stopPlayback();
+        state.timeH = 0;
+        scrubber.value = 0;
+        onTimeScrub(0);
+
+        Object.assign(state, selBefore);
+        renderMapAll();
+        renderBreakdown();
+        toggleBreakdownCard(true);
+        // Auto-fit map to combined planned + rerouted P2 paths so any detour is immediately visible.
+        // Instant (animate: false) + stop() first: an animated fit can be silently
+        // swallowed by Leaflet while a zoom animation is in flight, leaving the
+        // view unchanged even though the routes underneath did update.
+        if (useLeaflet && leafletMap) {
+          const combPts = [
+            ...getPathLatLngs(state.routes.planned && state.routes.planned.path),
+            ...getPathLatLngs(state.routes.P2 && state.routes.P2.path)
+          ];
+          if (combPts.length >= 2) {
+            if (typeof leafletMap.stop === "function") leafletMap.stop();
+            leafletMap.fitBounds(combPts, { ...overlayPadding(), animate: false });
+          }
+        }
+      }
+
+      // =======================================================================
+      // 6. MAP RENDERING (BOTH LEAFLET & VECTOR SVG)
+      // =======================================================================
+      function getPathLatLngs(pathIds) {
+        return (pathIds || []).map(id => getHub(id)).filter(Boolean).map(h => [h.lat, h.lon]);
+      }
+      function getPathSvgPts(pathIds) {
+        return (pathIds || []).map(id => getHub(id)).filter(Boolean).map(h => [h.x, h.y]);
+      }
+
+      function splitPathByProgress(pts, frac) {
+        if (!pts || pts.length < 2) return { completed: [], remaining: [], marker: null };
+        const segLens = [];
+        let total = 0;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+          segLens.push(len);
+          total += len;
+        }
+        let target = total * Math.max(0, Math.min(1, frac));
+        const completed = [pts[0]];
+        const remaining = [];
+        let cur = pts[0];
+        let done = false;
+        for (let i = 0; i < segLens.length; i++) {
+          const seg = segLens[i];
+          if (!done) {
+            if (target <= seg) {
+              const t = seg === 0 ? 0 : target / seg;
+              cur = [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t];
+              completed.push(cur);
+              remaining.push(cur, pts[i + 1]);
+              done = true;
+            } else {
+              target -= seg;
+              completed.push(pts[i + 1]);
+            }
+          } else {
+            remaining.push(pts[i + 1]);
+          }
+        }
+        return { completed, remaining, marker: cur };
+      }
+
+      function renderCorridorsAndHover() {
+        if (useLeaflet && leafletLayers.corridors) {
+          leafletLayers.corridors.clearLayers();
+          for (const k in leafletEdgeLines) delete leafletEdgeLines[k];
+          state.corridors.forEach(c => {
+            const a = getHub(c.from);
+            const b = getHub(c.to);
+            if (!a || !b) return;
+            const isHovered = state.hoveredEdgeId === c.id;
+            const isSelected = state.targetType === "corridor" && state.targetId === c.id;
+            const line = L.polyline([[a.lat, a.lon], [b.lat, b.lon]], {
+              color: isHovered ? "#1d1d1f" : isSelected ? "#0071e3" : "#9ca3af",
+              weight: isHovered ? 3.5 : isSelected ? 3.5 : 1.2,
+              opacity: isHovered ? 1.0 : isSelected ? 0.95 : 0.55
+            }).addTo(leafletLayers.corridors);
+            leafletEdgeLines[c.id] = line;
+
+            const hit = L.polyline([[a.lat, a.lon], [b.lat, b.lon]], {
+              color: "#000000", weight: 14, opacity: 0
+            }).addTo(leafletLayers.corridors);
+            hit.on("mouseover", (e) => onEdgeHover(c.id, true, e));
+            hit.on("mouseout", () => onEdgeHover(c.id, false));
+            hit.on("click", () => onEdgeClick(c.id));
+            if (isHovered) line.bringToFront();
+          });
+        } else {
+          const g = document.getElementById("svg-corridors");
+          if (!g) return;
+          g.innerHTML = state.corridors.map(c => {
+            const a = getHub(c.from);
+            const b = getHub(c.to);
+            if (!a || !b) return "";
+            const isHovered = state.hoveredEdgeId === c.id;
+            const isSelected = state.targetType === "corridor" && state.targetId === c.id;
+            const stroke = isHovered ? "#1d1d1f" : isSelected ? "#0071e3" : "#9ca3af";
+            const w = isHovered ? 3.5 : isSelected ? 3.5 : 1.2;
+            const op = isHovered ? 1.0 : isSelected ? 0.95 : 0.55;
+            return `
+              <g data-edge-id="${c.id}" class="cursor-pointer">
+                <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${stroke}" stroke-width="${w}" stroke-opacity="${op}" />
+                <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="transparent" stroke-width="14" />
+              </g>
+            `;
+          }).join("");
+
+          g.querySelectorAll("g[data-edge-id]").forEach(el => {
+            const id = el.getAttribute("data-edge-id");
+            el.addEventListener("mouseenter", (e) => onEdgeHover(id, true, e));
+            el.addEventListener("mouseleave", () => onEdgeHover(id, false));
+            el.addEventListener("click", () => onEdgeClick(id));
+          });
+        }
+      }
+
+      function renderDisruptionLayer() {
+        if (useLeaflet && leafletLayers.disruption) {
+          leafletLayers.disruption.clearLayers();
+          if (state.targetType === "hub" && state.targetId) {
+            const h = getHub(state.targetId);
+            if (h) {
+              const icon = L.divIcon({
+                className: "",
+                iconSize: [44, 44],
+                iconAnchor: [22, 22],
+                html: `
+                  <svg width="44" height="44" viewBox="0 0 44 44" style="overflow:visible;">
+                    <circle cx="22" cy="22" r="10" fill="#ff3b30" opacity="0.45" class="disruption-wave"></circle>
+                    <circle cx="22" cy="22" r="10" fill="#ff6b00" opacity="0.4" class="disruption-wave-delay"></circle>
+                    <circle cx="22" cy="22" r="8" fill="#ff3b30" stroke="#ff6b00" stroke-width="2.5"></circle>
+                  </svg>
+                `
+              });
+              L.marker([h.lat, h.lon], { icon, interactive: false }).addTo(leafletLayers.disruption);
+            }
+          } else if (state.targetType === "corridor" && state.targetId) {
+            const c = getCorridor(state.targetId);
+            if (c) {
+              const a = getHub(c.from);
+              const b = getHub(c.to);
+              if (a && b) {
+                L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: "#ff6b00", weight: 14, opacity: 0.32 }).addTo(leafletLayers.disruption);
+                L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: "#ff3b30", weight: 5, opacity: 0.95 }).addTo(leafletLayers.disruption);
+              }
+            }
+          }
+        } else {
+          const g = document.getElementById("svg-disruption-layer");
+          if (!g) return;
+          if (state.targetType === "hub" && state.targetId) {
+            const h = getHub(state.targetId);
+            if (h) {
+              g.innerHTML = `
+                <circle cx="${h.x}" cy="${h.y}" r="11" fill="#ff3b30" opacity="0.45" class="disruption-wave" />
+                <circle cx="${h.x}" cy="${h.y}" r="11" fill="#ff6b00" opacity="0.4" class="disruption-wave-delay" />
+                <circle cx="${h.x}" cy="${h.y}" r="8" fill="#ff3b30" stroke="#ffffff" stroke-width="2" />
+              `;
+            }
+          } else if (state.targetType === "corridor" && state.targetId) {
+            const c = getCorridor(state.targetId);
+            if (c) {
+              const a = getHub(c.from);
+              const b = getHub(c.to);
+              if (a && b) {
+                const mx = (a.x + b.x) / 2;
+                const my = (a.y + b.y) / 2;
+                g.innerHTML = `
+                  <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#ff6b00" class="disruption-edge-wave" stroke-linecap="round" />
+                  <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#ff3b30" stroke-width="5" stroke-linecap="round" />
+                  <circle cx="${mx}" cy="${my}" r="9" fill="#ff3b30" opacity="0.4" class="disruption-wave" />
+                `;
+              }
+            }
+          } else {
+            g.innerHTML = "";
+          }
+        }
+      }
+
+      function offsetLatLngs(latlngs, degShift) {
+        if (!degShift || latlngs.length < 2) return latlngs;
+        return latlngs.map(([lat, lon]) => [lat + degShift, lon + degShift * 0.65]);
+      }
+
+      function renderRoutesLayer() {
+        const routeDefs = [
+          { key: "planned", color: "#3b82f6", weight: 4.5, dash: "10, 7", offset: -4, geoShift: -0.09 },
+          { key: "P0", color: "#d97706", weight: 4.0, dash: "4, 6", offset: 4, geoShift: 0.09 },
+          { key: "P1", color: "#7c3aed", weight: 5.5, dash: null, offset: 2, geoShift: 0.04 },
+          { key: "P2", color: "#0071e3", weight: 9.0, dash: null, offset: 0, geoShift: 0, glow: true }
+        ];
+
+        const activeDefs = state.simComplete ? routeDefs : routeDefs.filter(d => d.key === "planned");
+        if (useLeaflet && leafletLayers.routes) {
+          leafletLayers.routes.clearLayers();
+          activeDefs.forEach(def => {
+            const r = state.routes[def.key];
+            if (!r || !r.path || !state.visibleRoutes[def.key]) return;
+            const rawLatLngs = getPathLatLngs(r.path);
+            if (rawLatLngs.length < 2) return;
+            const latlngs = state.simComplete ? offsetLatLngs(rawLatLngs, def.geoShift) : rawLatLngs;
+            const emph = state.emphasizedRoute === def.key;
+            const dim = state.emphasizedRoute && !emph;
+            L.polyline(latlngs, {
+              color: def.color,
+              weight: emph ? def.weight + 2.5 : def.weight,
+              dashArray: def.dash,
+              opacity: dim ? 0.14 : (def.glow ? 0.30 : (emph ? 1.0 : 0.92)),
+              interactive: false
+            }).addTo(leafletLayers.routes);
+          });
+        } else {
+          const g = document.getElementById("svg-routes-layer");
+          if (!g) return;
+          g.innerHTML = activeDefs.map(def => {
+            const r = state.routes[def.key];
+            if (!r || !r.path || !state.visibleRoutes[def.key]) return "";
+            const pts = getPathSvgPts(r.path);
+            if (pts.length < 2) return "";
+            const d = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p[0]},${p[1] + def.offset}`).join(" ");
+            const emph = state.emphasizedRoute === def.key;
+            const dim = state.emphasizedRoute && !emph;
+            const w = emph ? def.weight + 2.5 : def.weight;
+            const op = dim ? 0.14 : (emph ? 1.0 : 0.95);
+            return `<path d="${d}" fill="none" stroke="${def.color}" stroke-width="${w}" ${def.dash ? `stroke-dasharray="${def.dash}"` : ""} stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round" />`;
+          }).join("");
+        }
+      }
+
+      function renderTravelOverlay() {
+        const activeRoute = state.routes.P2 || state.routes.planned;
+        if (!activeRoute || !activeRoute.path || !state.visibleRoutes.P2) {
+          if (useLeaflet && leafletLayers.travel) leafletLayers.travel.clearLayers();
+          const g = document.getElementById("svg-travel-layer");
+          if (g) g.innerHTML = "";
+          return;
+        }
+        const frac = activeRoute.timeH > 0 ? state.timeH / activeRoute.timeH : 0.5;
+
+        if (useLeaflet && leafletLayers.travel) {
+          leafletLayers.travel.clearLayers();
+          const pts = getPathLatLngs(activeRoute.path);
+          const split = splitPathByProgress(pts, frac);
+          if (split.completed.length >= 2) {
+            L.polyline(split.completed, { color: "#1d1d1f", weight: 4.5, opacity: 1.0 }).addTo(leafletLayers.travel);
+          }
+          if (split.remaining.length >= 2) {
+            L.polyline(split.remaining, { color: "#16a34a", weight: 4.5, opacity: 1.0 }).addTo(leafletLayers.travel);
+          }
+          if (split.marker) {
+            L.circleMarker(split.marker, {
+              radius: 6, color: "#ffffff", weight: 2, fillColor: "#1d1d1f", fillOpacity: 1
+            }).addTo(leafletLayers.travel);
+          }
+        } else {
+          const g = document.getElementById("svg-travel-layer");
+          if (!g) return;
+          const pts = getPathSvgPts(activeRoute.path);
+          const split = splitPathByProgress(pts, frac);
+          let html = "";
+          if (split.completed.length >= 2) {
+            const d = split.completed.map((p, i) => `${i === 0 ? "M" : "L"} ${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+            html += `<path d="${d}" fill="none" stroke="#1d1d1f" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />`;
+          }
+          if (split.remaining.length >= 2) {
+            const d = split.remaining.map((p, i) => `${i === 0 ? "M" : "L"} ${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+            html += `<path d="${d}" fill="none" stroke="#16a34a" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />`;
+          }
+          if (split.marker) {
+            html += `<circle cx="${split.marker[0].toFixed(1)}" cy="${split.marker[1].toFixed(1)}" r="5.5" fill="#1d1d1f" stroke="#ffffff" stroke-width="2" />`;
+          }
+          g.innerHTML = html;
+        }
+      }
+
+      function renderHubsAndHover() {
+        const hoveredCor = state.hoveredEdgeId ? getCorridor(state.hoveredEdgeId) : null;
+
+        if (useLeaflet && leafletLayers.hubs) {
+          leafletLayers.hubs.clearLayers();
+          for (const k in leafletHubMarkers) delete leafletHubMarkers[k];
+          state.hubs.forEach(h => {
+            const isStart = state.startNodeId === h.id;
+            const isEnd = state.endNodeId === h.id;
+            const isDisrupted = state.targetType === "hub" && state.targetId === h.id;
+            const isHovered = state.hoveredNodeId === h.id;
+            const isEdgeEndpoint = hoveredCor && (hoveredCor.from === h.id || hoveredCor.to === h.id);
+            const onRoute = state.routes.planned && Array.isArray(state.routes.planned.path) && state.routes.planned.path.includes(h.id);
+
+            let fill = "#0071e3";
+            let radius = onRoute ? 6.5 : 5;
+            let border = onRoute ? "#1d1d1f" : "#ffffff";
+            if (isDisrupted) { fill = "#ff3b30"; radius = 8; border = "#ffffff"; }
+            else if (isHovered) { fill = "#16a34a"; radius = 8; border = "#ffffff"; }
+            else if (isEdgeEndpoint) { fill = "#1d1d1f"; radius = 7.5; border = "#ffffff"; }
+            else if (isStart) { fill = "#16a34a"; radius = 8; border = "#ffffff"; }
+            else if (isEnd) { fill = "#0e7490"; radius = 8; border = "#ffffff"; }
+
+            const marker = L.circleMarker([h.lat, h.lon], {
+              radius, color: border, weight: 1.8, fillColor: fill, fillOpacity: 1
+            }).addTo(leafletLayers.hubs);
+            leafletHubMarkers[h.id] = marker;
+
+            marker.on("mouseover", (e) => onNodeHover(h.id, true, e));
+            marker.on("mouseout", () => onNodeHover(h.id, false));
+            marker.on("click", () => onNodeClick(h.id));
+          });
+        } else {
+          const g = document.getElementById("svg-hubs-layer");
+          if (!g) return;
+          g.innerHTML = state.hubs.map(h => {
+            const isStart = state.startNodeId === h.id;
+            const isEnd = state.endNodeId === h.id;
+            const isDisrupted = state.targetType === "hub" && state.targetId === h.id;
+            const isHovered = state.hoveredNodeId === h.id;
+            const isEdgeEndpoint = hoveredCor && (hoveredCor.from === h.id || hoveredCor.to === h.id);
+
+            let fill = "#0071e3";
+            let r = 5;
+            let halo = "";
+            let badge = "";
+
+            if (isDisrupted) {
+              fill = "#ff3b30"; r = 8;
+            } else if (isHovered) {
+              fill = "#16a34a"; r = 8;
+              halo = `<circle cx="${h.x}" cy="${h.y}" r="14" fill="#16a34a" opacity="0.22" />`;
+            } else if (isEdgeEndpoint) {
+              fill = "#1d1d1f"; r = 7.5;
+              halo = `<circle cx="${h.x}" cy="${h.y}" r="12" fill="#1d1d1f" opacity="0.18" />`;
+            } else if (isStart) {
+              fill = "#16a34a"; r = 8;
+              halo = `<circle cx="${h.x}" cy="${h.y}" r="14" fill="#16a34a" opacity="0.22" />`;
+              badge = `<text x="${h.x}" y="${h.y - 13}" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#16a34a">START: ${h.short}</text>`;
+            } else if (isEnd) {
+              fill = "#0e7490"; r = 8;
+              halo = `<circle cx="${h.x}" cy="${h.y}" r="14" fill="#0e7490" opacity="0.22" />`;
+              badge = `<text x="${h.x}" y="${h.y - 13}" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#0e7490">END: ${h.short}</text>`;
+            }
+
+            return `
+              <g data-hub-id="${h.id}" class="cursor-pointer">
+                ${halo}
+                <circle cx="${h.x}" cy="${h.y}" r="${r}" fill="${fill}" stroke="#ffffff" stroke-width="1.8" />
+                ${badge}
+              </g>
+            `;
+          }).join("");
+
+          g.querySelectorAll("g[data-hub-id]").forEach(el => {
+            const id = el.getAttribute("data-hub-id");
+            el.addEventListener("mouseenter", (e) => onNodeHover(id, true, e));
+            el.addEventListener("mouseleave", () => onNodeHover(id, false));
+            el.addEventListener("click", () => onNodeClick(id));
+          });
+        }
+      }
+
+      function renderCountriesSvg() {
+        const africaGroup = document.getElementById("svg-africa-continent");
+        if (africaGroup) {
+          // Fit lon/lat -> SVG affine transform from the hub records so the continent
+          // outline aligns with the server-projected hubs and country paths.
+          const fit = state.hubs.filter(h => Number.isFinite(h.x) && Number.isFinite(h.lon) && Number.isFinite(h.y) && Number.isFinite(h.lat));
+          let ax = 17.59, bx = 285.5, ay = -15.36, by = 85 + 35.88 * 15.36;
+          if (fit.length >= 2) {
+            const linfit = (xs, ys) => {
+              const n = xs.length;
+              const mx = xs.reduce((a, b) => a + b, 0) / n;
+              const my = ys.reduce((a, b) => a + b, 0) / n;
+              let num = 0, den = 0;
+              xs.forEach((xv, i) => { num += (xv - mx) * (ys[i] - my); den += (xv - mx) * (xv - mx); });
+              const slope = den === 0 ? 0 : num / den;
+              return [slope, my - slope * mx];
+            };
+            [ax, bx] = linfit(fit.map(h => h.lon), fit.map(h => h.x));
+            [ay, by] = linfit(fit.map(h => h.lat), fit.map(h => h.y));
+          }
+          const xy = AFRICA_POLYGON_LATLNG.map(([lat, lon]) => [ax * lon + bx, ay * lat + by]);
+          const pts = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`);
+          const cx = xy.reduce((s, p) => s + p[0], 0) / xy.length;
+          const cy = xy.reduce((s, p) => s + p[1], 0) / xy.length;
+          africaGroup.innerHTML = `
+            <path d="M ${pts.join(" L ")} Z" fill="#ffffff" stroke="#d2d2d7" stroke-width="1.8" />
+            <text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" font-family="Inter, sans-serif" font-size="22" font-weight="700" letter-spacing="8" fill="#e5e5ea">AFRICA</text>
+          `;
+        }
+        const cGroup = document.getElementById("svg-countries");
+        const lGroup = document.getElementById("svg-country-labels");
+        if (!cGroup || !lGroup) return;
+        cGroup.innerHTML = state.countryPaths.map(cp => `<path d="${cp.d}" />`).join("");
+        lGroup.innerHTML = state.countryPaths.map(cp => `<text x="${cp.labelX}" y="${cp.labelY}" text-anchor="middle">${cp.iso3}</text>`).join("");
+      }
+
+      function renderMapAll() {
+        if (!useLeaflet) renderCountriesSvg();
+        renderCorridorsAndHover();
+        renderDisruptionLayer();
+        renderRoutesLayer();
+        renderTravelOverlay();
+        renderHubsAndHover();
+      }
+
+      // =======================================================================
+      // 7. FLOATING 4-ROUTE COST & TIME BREAKDOWN RENDERING
+      // =======================================================================
+      function renderBreakdownCharts(pl, p0, p1, p2) {
+        const costWrap = document.getElementById("cost-chart-wrap");
+        const timeWrap = document.getElementById("time-chart-wrap");
+        const routes = [
+          { label: "Planned", cost: pl.cost, time: pl.timeH, delay: 0, color: "#3b82f6" },
+          { label: "P0 Wait", cost: p0.cost, time: p0.timeH, delay: p0.delayH || 0, color: "#d97706" },
+          { label: "P1 Greedy", cost: p1.cost, time: p1.timeH, delay: p1.delayH || 0, color: "#7c3aed" },
+          { label: "P2 Chosen", cost: p2.cost, time: p2.timeH, delay: p2.delayH || 0, color: "#16a34a" }
+        ];
+
+        if (costWrap) {
+          const fmtUsdShort = (v) => {
+            const n = Math.round(Number(v) || 0);
+            if (Math.abs(n) >= 1000000) return `$${(n / 1000000).toFixed(1)}M`;
+            if (Math.abs(n) >= 1000) return `$${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`;
+            return `$${n}`;
+          };
+          const maxCost = Math.max(...routes.map(r => r.cost), 1000);
+          const W = 285, H = 128, padL = 38, padR = 10, padT = 16, padB = 24;
+          const plotW = W - padL - padR;
+          const plotH = H - padT - padB;
+          const barW = 34;
+          const step = plotW / routes.length;
+
+          const gridLines = [0, 0.5, 1].map(f => {
+            const y = padT + plotH * (1 - f);
+            return `
+              <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#e5e5ea" stroke-width="1" />
+              <text x="${padL - 5}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="9" fill="#6e6e73">${fmtUsdShort(maxCost * f)}</text>
+            `;
+          }).join("");
+
+          const bars = routes.map((r, i) => {
+            const cx = padL + step * (i + 0.5);
+            const x = cx - barW / 2;
+            const h = Math.max(4, (r.cost / maxCost) * plotH);
+            const y = padT + plotH - h;
+            return `
+              <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" rx="5" fill="${r.color}" fill-opacity="0.88" />
+              <text x="${cx.toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600" fill="#1d1d1f">${fmtUsdShort(r.cost)}</text>
+              <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="600" fill="#48484a">${r.label}</text>
+            `;
+          }).join("");
+
+          costWrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto overflow-visible" role="img" aria-label="4-Route Total Cost Bar Chart">${gridLines}${bars}</svg>`;
+        }
+
+        if (timeWrap) {
+          const maxTime = Math.max(...routes.map(r => r.time), 50);
+          const W = 285, H = 128, padL = 32, padR = 10, padT = 16, padB = 24;
+          const plotW = W - padL - padR;
+          const plotH = H - padT - padB;
+          const barW = 34;
+          const step = plotW / routes.length;
+
+          const gridLines = [0, 0.5, 1].map(f => {
+            const y = padT + plotH * (1 - f);
+            const val = Math.round(maxTime * f);
+            return `
+              <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#e5e5ea" stroke-width="1" />
+              <text x="${padL - 5}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="9" fill="#6e6e73">${val}h</text>
+            `;
+          }).join("");
+
+          const bars = routes.map((r, i) => {
+            const cx = padL + step * (i + 0.5);
+            const x = cx - barW / 2;
+            const h = Math.max(4, (r.time / maxTime) * plotH);
+            const y = padT + plotH - h;
+            return `
+              <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" rx="5" fill="${r.color}" fill-opacity="0.88" />
+              <text x="${cx.toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600" fill="#1d1d1f">${Math.round(r.time)}h</text>
+              <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="600" fill="#48484a">${r.label}</text>
+            `;
+          }).join("");
+
+          timeWrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto overflow-visible" role="img" aria-label="4-Route Transit Time Bar Chart">${gridLines}${bars}</svg>`;
+        }
+      }
+
+      function renderBreakdown() {
+        const pl = state.routes.planned || { cost: 195000, timeH: 74, delayH: 0, mode: "Baseline Plan" };
+        const p0 = state.routes.P0 || { cost: 412000, timeH: pl.timeH + 48, delayH: 294.2, kpi: { late: 34, overloads: 0, infeasible: 0 } };
+        const p1 = state.routes.P1 || { cost: 258400, timeH: pl.timeH + 11, delayH: 28.4, kpi: { late: 7, overloads: 16, infeasible: 1 } };
+        const p2 = state.routes.P2 || { cost: 222600, timeH: pl.timeH + 3, delayH: 4.8, kpi: { late: 2, overloads: 0, infeasible: 0 } };
+
+        const delayRedPct = p0.delayH > 0 ? (((p0.delayH - p2.delayH) / p0.delayH) * 100).toFixed(1) : "0.0";
+        const p1Save = p0.cost - p1.cost;
+        const p2Save = p0.cost - p2.cost;
+
+        document.getElementById("breakdown-status-badge").textContent = state.simComplete
+          ? (state.simStatusNote || "Simulation Complete")
+          : "Baseline Preview";
+
+        const fmtDeltaUsd = (v) => {
+          const n = Math.round(Number(v) || 0);
+          const sign = n >= 0 ? "+" : "-";
+          const a = Math.abs(n);
+          if (a >= 1000) return `${sign}$${(a / 1000).toFixed(a < 10000 ? 1 : 0)}k`;
+          return `${sign}$${a}`;
+        };
+
+        const cards = [
+          {
+            title: "Pre-determined",
+            badge: "Plan",
+            badgeClass: "bg-surface-container text-on-surface",
+            borderClass: "border-outline-variant",
+            cost: `$${Math.round(pl.cost).toLocaleString()}`,
+            time: `${pl.timeH}h · 0h delay`,
+            meta: pl.mode || "Planned"
+          },
+          {
+            title: "P0 · Wait",
+            badge: p0.delayH > 0 ? `+${p0.delayH}h` : "Hold",
+            badgeClass: p0.delayH > 0 ? "bg-disruption-tint text-on-disruption-tint" : "bg-surface-container text-on-surface",
+            borderClass: "border-outline-variant",
+            cost: `$${Math.round(p0.cost).toLocaleString()}`,
+            time: `${p0.timeH}h (+${p0.delayH}h)`,
+            meta: `${p0.kpi?.late ?? 0} late`
+          },
+          {
+            title: "P1 · Greedy",
+            badge: fmtDeltaUsd(p1Save),
+            badgeClass: "bg-surface-container text-on-surface",
+            borderClass: "border-outline-variant",
+            cost: `$${Math.round(p1.cost).toLocaleString()}`,
+            time: `${p1.timeH}h (+${p1.delayH}h)`,
+            meta: p1.rerouted ? "Rerouted" : `${p1.kpi?.overloads ?? 0} overloads`
+          },
+          {
+            title: "P2 · Chosen",
+            badge: "Best",
+            badgeClass: "bg-origin-tint text-on-origin-tint",
+            borderClass: "border-primary ring-1 ring-primary",
+            cost: `$${Math.round(p2.cost).toLocaleString()}`,
+            time: `${p2.timeH}h (+${p2.delayH}h)`,
+            meta: p2.rerouted ? `-${delayRedPct}% delay · Detour` : `-${delayRedPct}% delay`
+          }
+        ];
+
+        document.getElementById("route-summary-cards").innerHTML = cards.map(c => `
+          <article class="bg-surface-card rounded-lg border ${c.borderClass} p-3 shadow-sm flex flex-col justify-between gap-1.5 h-full">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="font-title text-[12px] font-semibold text-on-surface whitespace-nowrap">${c.title}</span>
+              <span class="inline-flex px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold whitespace-nowrap ${c.badgeClass}">${c.badge}</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-headline text-[16px] font-semibold text-on-surface tabular-nums whitespace-nowrap">${c.cost}</span>
+              <span class="font-mono text-[11px] text-on-surface-variant tabular-nums whitespace-nowrap">${c.time}</span>
+            </div>
+            <p class="font-body text-[11px] text-on-surface-variant whitespace-nowrap">${c.meta}</p>
+          </article>
+        `).join("");
+
+        renderBreakdownCharts(pl, p0, p1, p2);
+      }
+
+      // =======================================================================
+      // 8. UI SYNC & INITIALIZATION
+      // =======================================================================
+      function syncTargetUI() {
+        const hubBtn = document.getElementById("toggle-hub");
+        const corBtn = document.getElementById("toggle-corridor");
+        if (state.targetType === "hub") {
+          hubBtn.classList.add("bg-surface-card", "text-on-surface", "shadow-sm");
+          hubBtn.classList.remove("text-secondary");
+          corBtn.classList.remove("bg-surface-card", "text-on-surface", "shadow-sm");
+          corBtn.classList.add("text-secondary");
+        } else {
+          corBtn.classList.add("bg-surface-card", "text-on-surface", "shadow-sm");
+          corBtn.classList.remove("text-secondary");
+          hubBtn.classList.remove("bg-surface-card", "text-on-surface", "shadow-sm");
+          hubBtn.classList.add("text-secondary");
+        }
+        const items = state.targetType === "hub" ? state.hubs : state.corridors;
+        const sel = document.getElementById("target-select");
+        const opts = items.map(i => `<option value="${i.id}">${i.name}</option>`).join("");
+        if (state.targetId && items.some(i => i.id === state.targetId)) {
+          sel.innerHTML = opts;
+          sel.value = state.targetId;
+        } else {
+          state.targetId = null;
+          sel.innerHTML = `<option value="" disabled selected>Select a target…</option>` + opts;
+          sel.value = "";
+        }
+      }
+
+      const SCRIPTED_SCENARIOS = [
+        {
+          id: "SCRIPT_1",
+          title: "Skikda → El Sokhna",
+          subtitle: "Misrata Port Outage · 248 km detour · Saves 173h",
+          shipmentId: "SHP_0321",
+          origin: "port_969",
+          dest: "port_828",
+          targetType: "hub",
+          targetId: "port_750",
+          startTimeH: 118,
+          durationH: 72,
+          capacityRemainingPct: 0
+        },
+        {
+          id: "SCRIPT_2",
+          title: "Forcados → Skikda",
+          subtitle: "Kano Airport Closure · 828 km Sahara detour",
+          shipmentId: "SHP_0517",
+          origin: "port_1472",
+          dest: "port_969",
+          targetType: "hub",
+          targetId: "airportn_120",
+          startTimeH: 98,
+          durationH: 72,
+          capacityRemainingPct: 0
+        },
+        {
+          id: "SCRIPT_3",
+          title: "Bejaia → Aswan Port",
+          subtitle: "Derna Port Outage · 248 km detour · Saves 74h",
+          shipmentId: "SHP_0851",
+          origin: "port_138",
+          dest: "iwwn_41",
+          targetType: "hub",
+          targetId: "port_2188",
+          startTimeH: 260,
+          durationH: 72,
+          capacityRemainingPct: 0
+        },
+        {
+          id: "SCRIPT_4",
+          title: "Ghazaouet → Bonny",
+          subtitle: "Niamey Airport Closure · 245 km detour · Saves 51h",
+          shipmentId: "SHP_0675",
+          origin: "port_392",
+          dest: "port_155",
+          targetType: "hub",
+          targetId: "airportn_55",
+          startTimeH: 233,
+          durationH: 72,
+          capacityRemainingPct: 0
+        },
+        {
+          id: "SCRIPT_5",
+          title: "Ghazaouet → Onne",
+          subtitle: "Casablanca Airport Closure · 1,689 km detour",
+          shipmentId: "SHP_0510",
+          origin: "port_392",
+          dest: "port_851",
+          targetType: "hub",
+          targetId: "airportn_141",
+          startTimeH: 211,
+          durationH: 72,
+          capacityRemainingPct: 0
+        }
+      ];
+
+      function stopPlayback() {
+        if (state.playTimer) {
+          clearTimeout(state.playTimer);
+          state.playTimer = null;
+        }
+        state.isPlaying = false;
+        const icon = document.getElementById("play-icon");
+        if (icon) icon.textContent = "play_arrow";
+      }
+
+      function renderScriptedPresets() {
+        const listEl = document.getElementById("scripted-presets-list");
+        if (!listEl) return;
+        listEl.innerHTML = SCRIPTED_SCENARIOS.map((sc, idx) => `
+          <button type="button" data-scripted-id="${sc.id}" class="scripted-preset-btn w-full text-left px-3 py-2 rounded-lg border border-outline-variant bg-surface-card hover:border-primary hover:bg-surface transition-colors flex flex-col gap-0.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-title text-[12px] font-semibold text-on-surface">${idx + 1}. ${sc.title}</span>
+              <span class="font-mono text-[10px] px-1.5 py-0.5 rounded-full bg-disruption-tint text-on-disruption-tint font-semibold">${sc.durationH}h</span>
+            </div>
+            <span class="font-body text-[11px] text-on-surface-variant">${sc.subtitle}</span>
+          </button>
+        `).join("");
+
+        listEl.querySelectorAll(".scripted-preset-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const sc = SCRIPTED_SCENARIOS.find(x => x.id === btn.getAttribute("data-scripted-id"));
+            if (sc) applyScriptedScenario(sc);
+          });
+        });
+      }
+
+      async function applyScriptedScenario(sc) {
+        stopPlayback();
+        // Highlight active scripted button
+        document.querySelectorAll(".scripted-preset-btn").forEach(b => {
+          const active = b.getAttribute("data-scripted-id") === sc.id;
+          b.classList.toggle("border-primary", active);
+          b.classList.toggle("ring-1", active);
+          b.classList.toggle("ring-primary", active);
+        });
+
+        const match = state.shipments.find(s => s.id === sc.shipmentId);
+        if (match) {
+          const shpSel = document.getElementById("shipment-select");
+          if (shpSel) shpSel.value = match.id;
+          bindBaselineShipment(match);
+        } else {
+          state.selectedShipmentId = sc.shipmentId;
+          state.startNodeId = sc.origin;
+          state.endNodeId = sc.dest;
+          const sHub = getHub(sc.origin);
+          const eHub = getHub(sc.dest);
+          document.getElementById("od-badge").textContent =
+            (sHub ? sHub.short : sc.origin) + " → " + (eHub ? eHub.short : sc.dest);
+        }
+
+        state.targetType = sc.targetType;
+        state.targetId = sc.targetId;
+        syncTargetUI();
+
+        setStartTimeSlider(sc.startTimeH);
+        state.durationH = sc.durationH;
+        const durSl = document.getElementById("slider-duration");
+        const durVl = document.getElementById("val-duration");
+        if (durSl) durSl.value = sc.durationH;
+        if (durVl) durVl.textContent = `${sc.durationH} h`;
+
+        state.capacityRemainingPct = sc.capacityRemainingPct;
+        const capSl = document.getElementById("slider-cap");
+        const capVl = document.getElementById("val-cap");
+        if (capSl) capSl.value = sc.capacityRemainingPct;
+        if (capVl) capVl.textContent = sc.capacityRemainingPct === 0 ? "0% (Outage)" : `${sc.capacityRemainingPct}%`;
+
+        renderMapAll();
+        await onRunSimulation();
+      }
+
+      function bindEventListeners() {
+        const navWrap = document.getElementById("nav-menu-wrap");
+        const navBtn = document.getElementById("btn-nav-menu");
+        const navDropdown = document.getElementById("nav-menu-dropdown");
+        let navCloseTimer = null;
+
+        const openNav = () => {
+          if (navCloseTimer) { clearTimeout(navCloseTimer); navCloseTimer = null; }
+          if (navDropdown) navDropdown.style.display = "flex";
+          if (navBtn) navBtn.setAttribute("aria-expanded", "true");
+        };
+        const closeNav = () => {
+          if (navDropdown) navDropdown.style.display = "none";
+          if (navBtn) navBtn.setAttribute("aria-expanded", "false");
+        };
+
+        if (navWrap && navDropdown) {
+          navWrap.addEventListener("mouseenter", openNav);
+          navWrap.addEventListener("mouseleave", () => {
+            navCloseTimer = setTimeout(closeNav, 120);
+          });
+        }
+        if (navBtn && navDropdown) {
+          navBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (navDropdown.style.display !== "flex") openNav();
+            else closeNav();
+          });
+        }
+        document.addEventListener("click", (e) => {
+          if (navWrap && !navWrap.contains(e.target)) closeNav();
+        });
+
+        document.getElementById("nav-item-disruption").addEventListener("click", () => {
+          toggleDisruptionPanel();
+          closeNav();
+        });
+        document.getElementById("nav-item-breakdown").addEventListener("click", () => {
+          toggleBreakdownCard();
+          closeNav();
+        });
+        document.getElementById("btn-hide-panel").addEventListener("click", () => toggleDisruptionPanel(false));
+        document.getElementById("btn-hide-breakdown").addEventListener("click", () => toggleBreakdownCard(false));
+
+        document.querySelectorAll(".pick-mode-btn").forEach(btn => {
+          btn.addEventListener("click", () => setPickMode(btn.getAttribute("data-pick-mode")));
+        });
+
+        document.getElementById("toggle-hub").addEventListener("click", () => {
+          state.targetType = "hub";
+          state.targetId = null;
+          syncTargetUI();
+          renderMapAll();
+        });
+        document.getElementById("toggle-corridor").addEventListener("click", () => {
+          state.targetType = "corridor";
+          state.targetId = null;
+          syncTargetUI();
+          renderMapAll();
+        });
+        document.getElementById("target-select").addEventListener("change", (e) => {
+          state.targetId = e.target.value || null;
+          alignStartTimeToActiveRoute();
+          renderMapAll();
+        });
+        document.getElementById("shipment-select").addEventListener("change", (e) => {
+          const shp = state.shipments.find(s => s.id === e.target.value);
+          if (shp) {
+            bindBaselineShipment(shp);
+            renderMapAll();
+          }
+        });
+
+        document.getElementById("slider-start").addEventListener("input", (e) => {
+          state.startTimeH = Number(e.target.value);
+          document.getElementById("val-start").textContent = `${state.startTimeH} h`;
+        });
+        document.getElementById("slider-duration").addEventListener("input", (e) => {
+          state.durationH = Number(e.target.value);
+          document.getElementById("val-duration").textContent = `${state.durationH} h`;
+        });
+        document.getElementById("slider-cap").addEventListener("input", (e) => {
+          state.capacityRemainingPct = Number(e.target.value);
+          document.getElementById("val-cap").textContent = state.capacityRemainingPct === 0 ? "0% (Outage)" : `${state.capacityRemainingPct}%`;
+        });
+
+        document.getElementById("btn-simulate").addEventListener("click", onRunSimulation);
+
+        document.getElementById("time-scrubber").addEventListener("input", (e) => onTimeScrub(e.target.value));
+        document.getElementById("btn-play").addEventListener("click", () => {
+          if (state.isPlaying) {
+            stopPlayback();
+            return;
+          }
+          state.isPlaying = true;
+          document.getElementById("play-icon").textContent = "pause";
+          const activeRoute = state.routes.P2 || state.routes.planned;
+          const maxT = activeRoute ? activeRoute.timeH : 74;
+          if (state.timeH >= maxT) {
+            state.timeH = 0;
+            document.getElementById("time-scrubber").value = 0;
+            onTimeScrub(0);
+          }
+          const scheduleNextTick = () => {
+            if (!state.isPlaying) return;
+            // 2 seconds per hour for under 10 hours; 1 second per hour for >= 10 hours
+            const delayMs = state.timeH < 10 ? 2000 : 1000;
+            state.playTimer = setTimeout(() => {
+              if (!state.isPlaying) return;
+              const curRoute = state.routes.P2 || state.routes.planned;
+              const endT = curRoute ? curRoute.timeH : 74;
+              const next = state.timeH + 1;
+              if (next >= endT) {
+                document.getElementById("time-scrubber").value = endT;
+                onTimeScrub(endT);
+                stopPlayback();
+              } else {
+                document.getElementById("time-scrubber").value = next;
+                onTimeScrub(next);
+                scheduleNextTick();
+              }
+            }, delayMs);
+          };
+          scheduleNextTick();
+        });
+
+        document.querySelectorAll(".legend-chip").forEach(chip => {
+          const key = chip.getAttribute("data-route-key");
+          chip.addEventListener("mouseenter", () => onSelectRouteVisibility(key, true, true));
+          chip.addEventListener("mouseleave", () => onSelectRouteVisibility(key, true, false));
+          chip.addEventListener("click", () => onSelectRouteVisibility(key, false));
+        });
+
+        document.getElementById("btn-fit-route").addEventListener("click", () => {
+          const r = state.routes.P2 || state.routes.planned;
+          if (useLeaflet && leafletMap && r && r.path) {
+            const pts = getPathLatLngs(r.path);
+            if (pts.length >= 2) leafletMap.fitBounds(pts, { ...overlayPadding(), animate: false });
+          }
+        });
+        document.getElementById("btn-reset-view").addEventListener("click", () => {
+          if (useLeaflet && leafletMap) {
+            fitMapToNetwork();
+          }
+        });
+      }
+
+      function overlayPadding() {
+        const w = window.innerWidth;
+        const breakdownOpen = state.breakdownVisible && w > 1200;
+        const left = breakdownOpen ? 690 : 24;
+        const top = breakdownOpen ? 470 : 64;
+        const right = state.panelVisible && w > 900 ? 370 : 24;
+        return { paddingTopLeft: [left, top], paddingBottomRight: [right, 72], animate: false };
+      }
+
+      function fitMapToNetwork() {
+        if (!useLeaflet || !leafletMap || !state.hubs.length) return;
+        const pts = state.hubs
+          .filter(h => Number.isFinite(h.lat) && Number.isFinite(h.lon))
+          .map(h => [h.lat, h.lon]);
+        if (pts.length < 2) return;
+        try {
+          if (typeof leafletMap.stop === "function") leafletMap.stop();
+          leafletMap.invalidateSize();
+          const pad = overlayPadding();
+          const bb = L.latLngBounds(pts);
+          const totalPad = L.point(pad.paddingTopLeft).add(L.point(pad.paddingBottomRight));
+          const zoom = leafletMap.getBoundsZoom(bb, false, totalPad);
+          leafletMap.setView(bb.getCenter(), zoom, { animate: false });
+          const off = L.point(pad.paddingBottomRight).subtract(L.point(pad.paddingTopLeft)).divideBy(2);
+          if (off.x || off.y) leafletMap.panBy(off, { animate: false });
+        } catch (_) {}
+      }
+
+      async function initApp() {
+        initMapEngine();
+        bindEventListeners();
+
+        let net = null;
+        let shpData = null;
+        try {
+          const [netRes, shpRes] = await Promise.all([
+            fetch("/api/network").then(r => r.ok ? r.json() : null).catch(() => null),
+            fetch("/api/shipments").then(r => r.ok ? r.json() : null).catch(() => null)
+          ]);
+          net = netRes;
+          shpData = shpRes;
+        } catch (_) {}
+
+        const network = net && net.hubs ? net : FALLBACK_NETWORK;
+        state.hubs = network.hubs || [];
+        state.corridors = network.corridors || [];
+        state.countryPaths = network.country_paths || [];
+        state.shipments = (shpData && shpData.shipments && shpData.shipments.length) ? shpData.shipments : FALLBACK_SHIPMENTS;
+
+        const shpSelect = document.getElementById("shipment-select");
+        shpSelect.innerHTML =
+          `<option value="" disabled selected>Select a shipment or pick Start &amp; End…</option>` +
+          state.shipments.map(s => `<option value="${s.id}">${s.id} (${s.plannedMode})</option>`).join("");
+
+        state.targetType = "hub";
+        state.targetId = null;
+        state.startNodeId = null;
+        state.endNodeId = null;
+        state.selectedShipmentId = null;
+        syncTargetUI();
+        renderScriptedPresets();
+
+        renderMapAll();
+        fitMapToNetwork();
+
+        const scrub0 = document.getElementById("time-scrubber");
+        const play0 = document.getElementById("btn-play");
+        if (scrub0) scrub0.disabled = true;
+        if (play0) play0.disabled = true;
+        const scrubLabel0 = document.getElementById("scrub-label");
+        if (scrubLabel0) scrubLabel0.textContent = "No route selected";
+      }
+
+      document.addEventListener("DOMContentLoaded", initApp);
+    })();
+  </script>
+
+
+</body></html>

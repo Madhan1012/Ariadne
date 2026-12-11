@@ -41,3 +41,6 @@ REPORTS/Artifacts/AfTS-Db_v3_Phase0c/*.npz
 
 # Local temp
 .tmp/
+
+# Frontend redesign handoff spec
+frontend_redesign_spec.md

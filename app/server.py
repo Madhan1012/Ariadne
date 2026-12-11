@@ -33,15 +33,23 @@ from ariadne.config import load_config
 from ariadne.disruption import Disruption, parse_edge_key
 from ariadne.regions import load_country_boundaries
 from ariadne.rerouter import compare_policies_on_scenario
+from ariadne.shipment_generator import (
+    build_mode_expanded_routing_graph,
+    get_transfer_time_and_fee,
+    plan_route_on_expanded_graph,
+)
 
 
 class SimulateRequest(BaseModel):
     targetType: Literal["hub", "corridor", "node", "edge"] = "hub"
     targetId: str
-    startTimeH: float = Field(default=48.0, ge=0.0, le=504.0)
+    startTimeH: float = Field(default=0.0, ge=0.0, le=504.0)
     durationH: float = Field(default=48.0, ge=1.0, le=240.0)
     capacityRemainingPct: float = Field(default=0.0, ge=0.0, le=100.0)
     policy: Literal["P0", "P1", "P2"] = "P2"
+    selectedShipmentId: str | None = None
+    originHub: str | None = None
+    destHub: str | None = None
 
 
 def _geom_to_svg_path(geom, project_fn) -> str:
@@ -89,6 +97,10 @@ class TwinStore:
         # Precompute undisrupted baseline cascade once (~0.15s)
         self.baseline: CascadeResult = run_cascade_simulation(
             self.hubs_df, self.corridors_df, self.shipments_df, self.config, disruptions=[]
+        )
+        # Mode-expanded routing graph for ad-hoc custom Origin -> Destination routes
+        self.expanded_graph = build_mode_expanded_routing_graph(
+            self.hubs_df, self.corridors_df, self.config
         )
 
         # Load real offline Natural Earth country polygons for the 7 study-region countries
@@ -222,10 +234,39 @@ class TwinStore:
                 dedup.append(m)
         return " -> ".join(m.upper() if m == "iww" else m.capitalize() for m in dedup)
 
+    def _compute_hub_arrival_hours(self, hubs_seq: list[str], modes_seq: list[str]) -> list[float]:
+        corr_t = getattr(self, "_corr_time_lookup", None)
+        if corr_t is None:
+            corr_t = {
+                (str(r.from_hub), str(r.to_hub), str(r.mode)): float(r.free_flow_time_h)
+                for r in self.corridors_df.itertuples(index=False)
+            }
+            self._corr_time_lookup = corr_t
+        hub_lk = getattr(self, "_hub_df_lookup", None)
+        if hub_lk is None:
+            hub_lk = self.hubs_df.set_index("hub_id").to_dict(orient="index")
+            self._hub_df_lookup = hub_lk
+        arr = [0.0]
+        t_acc = 0.0
+        prev_m: str | None = None
+        for i, m in enumerate(modes_seq):
+            if i + 1 >= len(hubs_seq):
+                break
+            if prev_m is not None and prev_m != m:
+                t_xfer, _ = get_transfer_time_and_fee(hub_lk.get(hubs_seq[i], {}), prev_m, m, self.config)
+                t_acc += float(t_xfer)
+            t_acc += corr_t.get((hubs_seq[i], hubs_seq[i + 1], m), 6.0)
+            arr.append(round(t_acc, 1))
+            prev_m = m
+        return arr
+
     def _format_baseline_shipments(self, limit: int = 120) -> list[dict[str, Any]]:
-        ordered = self.shipments_df.sort_values(
-            by=["planned_n_transfers", "planned_n_hops", "planned_total_cost_usd"],
-            ascending=[False, False, False],
+        horizon_h = float(self.config["simulation"]["horizon_days"]) * 24.0
+        df = self.shipments_df.copy()
+        df["_in_horizon"] = ((df["ready_time_h"] + df["planned_transit_time_h"]) <= (horizon_h - 48.0)).astype(int)
+        ordered = df.sort_values(
+            by=["_in_horizon", "planned_n_transfers", "planned_n_hops", "planned_total_cost_usd"],
+            ascending=[False, False, False, False],
         ).head(limit)
         out: list[dict[str, Any]] = []
         for row in ordered.itertuples(index=False):
@@ -242,10 +283,13 @@ class TwinStore:
                     "reroutedMode": mode_lbl,
                     "rerouted": False,
                     "delayH": 0.0,
+                    "readyTimeH": round(float(row.ready_time_h), 1),
                     "cost": round(float(row.planned_total_cost_usd), 0),
                     "totalHours": max(1, int(round(float(row.planned_transit_time_h)))),
                     "plannedPath": hubs_seq,
+                    "plannedModes": modes_seq,
                     "path": hubs_seq,
+                    "hubArrivalHours": self._compute_hub_arrival_hours(hubs_seq, modes_seq),
                     "verifications": {"V1": True, "V2": True, "V3": True, "V4": True, "V5": True, "V6": True},
                 }
             )
@@ -270,10 +314,12 @@ if static_dir.is_dir():
 
 @app.get("/")
 def serve_index() -> FileResponse:
-    index_path = ROOT / "app" / "static" / "index.html"
-    if not index_path.is_file():
-        raise HTTPException(status_code=404, detail="Frontend index.html not found")
-    return FileResponse(index_path)
+    # The revamped dashboard is the primary frontend; index.html is kept as a fallback.
+    for name in ("revamped.html", "index.html"):
+        candidate = ROOT / "app" / "static" / name
+        if candidate.is_file():
+            return FileResponse(candidate)
+    raise HTTPException(status_code=404, detail="Frontend HTML not found")
 
 
 @app.get("/api/network")
@@ -290,6 +336,31 @@ def api_network() -> dict[str, Any]:
 def api_shipments() -> dict[str, Any]:
     store = get_store()
     return {"shipments": store.default_shipments}
+
+
+@app.get("/api/route")
+def api_route(origin: str, dest: str) -> dict[str, Any]:
+    """Plan the exact mode-expanded baseline route between any two hubs."""
+    store = get_store()
+    if origin not in store.hub_by_id or dest not in store.hub_by_id:
+        raise HTTPException(status_code=404, detail="Origin or destination hub not found")
+    if origin == dest:
+        raise HTTPException(status_code=400, detail="Origin and destination must differ")
+    planned = plan_route_on_expanded_graph(store.expanded_graph, origin, dest)
+    if planned is None or len(planned["hubs"]) < 2:
+        raise HTTPException(status_code=404, detail="No multimodal route found between hubs")
+    vol_t = 40.0
+    tot_usd = round((float(planned["linehaul_cost_per_t"]) + float(planned["transfer_cost_per_t"])) * vol_t, 0)
+    return {
+        "origin": origin,
+        "dest": dest,
+        "path": planned["hubs"],
+        "modes": planned["modes"],
+        "mode": store._mode_chain_label(planned["modes"]),
+        "totalHours": max(1, int(round(float(planned["transit_time_h"])))),
+        "cost": tot_usd,
+        "hubArrivalHours": store._compute_hub_arrival_hours(planned["hubs"], planned["modes"]),
+    }
 
 
 @app.get("/api/shipment/{shipment_id}/track")
@@ -344,13 +415,89 @@ def api_simulate(req: SimulateRequest) -> dict[str, Any]:
         cause="interactive_dashboard",
     )
 
+    sim_shipments_df = store.shipments_df
+    sim_baseline = store.baseline
+    sel_id = (req.selectedShipmentId or "").strip()
+
+    # If the user picked custom Start -> End nodes on the map without a matching
+    # pre-generated shipment, synthesize a live CUSTOM_OD shipment so the real
+    # cascade, P0/P1/P2 rerouter, and cost engine evaluate THAT exact OD route.
+    origin_id = (req.originHub or "").strip()
+    dest_id = (req.destHub or "").strip()
+    if (
+        not sel_id
+        and origin_id
+        and dest_id
+        and origin_id != dest_id
+        and origin_id in store.hub_by_id
+        and dest_id in store.hub_by_id
+    ):
+        planned_od = plan_route_on_expanded_graph(store.expanded_graph, origin_id, dest_id)
+        if planned_od is not None and len(planned_od["hubs"]) >= 2:
+            vol_t = 40.0
+            val_per_t = 1500.0
+            transit_h = max(1.0, float(planned_od["transit_time_h"]))
+            lh_usd = round(float(planned_od["linehaul_cost_per_t"]) * vol_t, 2)
+            xf_usd = round(float(planned_od["transfer_cost_per_t"]) * vol_t, 2)
+            tot_usd = round(lh_usd + xf_usd, 2)
+            # Align custom departure so CUSTOM_OD reaches a disrupted mid-route
+            # node/edge right inside [startTimeH, startTimeH + durationH].
+            ph = planned_od["hubs"]
+            pm = planned_od["modes"]
+            hub_arrs = store._compute_hub_arrival_hours(ph, pm)
+            t_reach = 0.0
+            for i_leg, leg_mode in enumerate(pm):
+                u_leg, v_leg = ph[i_leg], ph[i_leg + 1]
+                if t_type == "node" and u_leg == target_id:
+                    t_reach = hub_arrs[i_leg]
+                    break
+                if t_type == "edge":
+                    eu, ev, em = parse_edge_key(target_id)
+                    if leg_mode == em and {u_leg, v_leg} == {eu, ev}:
+                        t_reach = hub_arrs[i_leg]
+                        break
+                if t_type == "node" and v_leg == target_id:
+                    t_reach = hub_arrs[i_leg + 1]
+                    break
+            ready_h = max(0.0, float(req.startTimeH) - t_reach + 1.0)
+            custom_row = pd.DataFrame(
+                [
+                    {
+                        "shipment_id": "CUSTOM_OD",
+                        "origin_hub": origin_id,
+                        "dest_hub": dest_id,
+                        "origin_iso3": store.hub_by_id[origin_id]["iso3"],
+                        "dest_iso3": store.hub_by_id[dest_id]["iso3"],
+                        "ready_time_h": ready_h,
+                        "volume_tonnes": vol_t,
+                        "value_per_tonne_usd": val_per_t,
+                        "shipment_value_usd": vol_t * val_per_t,
+                        "planned_path_hubs": json.dumps(planned_od["hubs"]),
+                        "planned_path_modes": json.dumps(planned_od["modes"]),
+                        "planned_n_hops": len(planned_od["modes"]),
+                        "planned_n_transfers": int(planned_od["transfer_count"]),
+                        "planned_length_km": round(float(planned_od["total_length_km"]), 2),
+                        "planned_transit_time_h": round(transit_h, 4),
+                        "deadline_h": round(ready_h + transit_h * 1.25, 4),
+                        "planned_linehaul_cost_usd": lh_usd,
+                        "planned_transfer_cost_usd": xf_usd,
+                        "planned_total_cost_usd": tot_usd,
+                    }
+                ]
+            )
+            sim_shipments_df = pd.concat([store.shipments_df, custom_row], ignore_index=True)
+            sim_baseline = run_cascade_simulation(
+                store.hubs_df, store.corridors_df, sim_shipments_df, store.config, disruptions=[]
+            )
+            sel_id = "CUSTOM_OD"
+
     pol_map = compare_policies_on_scenario(
         hubs_df=store.hubs_df,
         corridors_df=store.corridors_df,
-        shipments_df=store.shipments_df,
+        shipments_df=sim_shipments_df,
         disruptions=[disruption],
         config=store.config,
-        baseline_result=store.baseline,
+        baseline_result=sim_baseline,
     )
 
     pol_labels = {
@@ -405,7 +552,7 @@ def api_simulate(req: SimulateRequest) -> dict[str, Any]:
     cost_by_id = sel.cost_summary["base_cost_df"].set_index("shipment_id")["total"].to_dict()
     affected_set = set(sel.affected_shipment_ids)
 
-    cand_df = store.shipments_df.copy()
+    cand_df = sim_shipments_df.copy()
     cand_df["_is_rerouted"] = cand_df["shipment_id"].isin(sel.route_overrides).astype(int)
     cand_df["_has_hub_detour"] = [
         1
@@ -426,7 +573,15 @@ def api_simulate(req: SimulateRequest) -> dict[str, Any]:
     cand_df = cand_df.sort_values(
         by=["_has_hub_detour", "_is_rerouted", "_is_aff", "_delay", "planned_n_hops"],
         ascending=[False, False, False, False, False],
-    ).head(80)
+    )
+    ranked_df = cand_df
+    cand_df = cand_df.head(80)
+    # Always include the caller's selected shipment (or CUSTOM_OD) so the frontend
+    # can draw ITS route instead of another shipment's.
+    if sel_id and sel_id not in set(cand_df["shipment_id"].astype(str)):
+        extra = ranked_df[ranked_df["shipment_id"].astype(str) == sel_id]
+        if not extra.empty:
+            cand_df = pd.concat([cand_df, extra], ignore_index=True)
 
     shp_rows: list[dict[str, Any]] = []
     for row in cand_df.itertuples(index=False):
@@ -454,6 +609,9 @@ def api_simulate(req: SimulateRequest) -> dict[str, Any]:
                 "reroutedMode": store._mode_chain_label(actual_m),
                 "rerouted": bool(was_rerouted and (actual_h != planned_h or actual_m != planned_m)),
                 "delayH": round(delay_h, 1),
+                "readyTimeH": round(float(row.ready_time_h), 1),
+                "plannedCost": round(float(row.planned_total_cost_usd), 0),
+                "plannedTotalHours": max(1, int(round(float(row.planned_transit_time_h)))),
                 "cost": round(float(cost_by_id.get(sid, row.planned_total_cost_usd)), 0),
                 "totalHours": max(1, int(round(float(row.planned_transit_time_h) + delay_h))),
                 "plannedPath": planned_h,
@@ -462,10 +620,62 @@ def api_simulate(req: SimulateRequest) -> dict[str, Any]:
             }
         )
 
+    # Build per-policy route breakdown (planned, P0, P1, P2) for the selected shipment
+    selected_routes: dict[str, Any] | None = None
+    selected_affected = False
+    if sel_id:
+        sel_match = sim_shipments_df[sim_shipments_df["shipment_id"].astype(str) == sel_id]
+        if not sel_match.empty:
+            srow = sel_match.iloc[0]
+            planned_h = json.loads(srow["planned_path_hubs"])
+            planned_m = json.loads(srow["planned_path_modes"])
+            base_transit = float(srow["planned_transit_time_h"])
+            base_cost = round(float(srow["planned_total_cost_usd"]), 0)
+            selected_routes = {
+                "shipmentId": sel_id,
+                "planned": {
+                    "path": planned_h,
+                    "cost": base_cost,
+                    "timeH": max(1, int(round(base_transit))),
+                    "delayH": 0.0,
+                    "mode": store._mode_chain_label(planned_m),
+                    "rerouted": False,
+                },
+            }
+            for idx_p, pkey in enumerate(("P0", "P1", "P2")):
+                pres = pol_map[pkey]
+                p_out_df = pres.cascade_result.shipment_outcomes_df
+                p_out_row = p_out_df[p_out_df["shipment_id"].astype(str) == sel_id].iloc[0]
+                p_cost_df = pres.cost_summary["base_cost_df"]
+                p_cost_rows = p_cost_df[p_cost_df["shipment_id"].astype(str) == sel_id]
+                p_cost = round(float(p_cost_rows.iloc[0]["total"]), 0) if not p_cost_rows.empty else base_cost
+                was_rr = sel_id in pres.route_overrides
+                act_h, act_m = pres.route_overrides[sel_id] if was_rr else (planned_h, planned_m)
+                p_delay = (
+                    float(p_out_row["delay_vs_baseline_h"])
+                    if np.isfinite(p_out_row["delay_vs_baseline_h"])
+                    else float(req.durationH)
+                )
+                if sel_id in pres.affected_shipment_ids:
+                    selected_affected = True
+                selected_routes[pkey] = {
+                    "path": act_h,
+                    "cost": p_cost,
+                    "timeH": max(1, int(round(base_transit + max(0.0, p_delay)))),
+                    "delayH": round(max(0.0, p_delay), 1),
+                    "mode": store._mode_chain_label(act_m),
+                    "rerouted": bool(was_rr and (act_h != planned_h or act_m != planned_m)),
+                    "status": str(p_out_row["status"]).capitalize(),
+                    "kpi": kpi_rows[idx_p],
+                }
+
     return {
         "targetLabel": target_label,
         "policy": req.policy,
         "affectedCount": len(affected_set),
+        "selectedShipmentId": sel_id or None,
+        "selectedAffected": selected_affected,
+        "selectedRoutes": selected_routes,
         "kpi": kpi_rows,
         "costs": cost_rows,
         "comparisonBars": comparison_bars,
